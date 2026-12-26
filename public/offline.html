@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#A1102B">
+<title>ไม่มีอินเทอร์เน็ต</title>
+<style>
+  body { margin:0; min-height:100dvh; display:grid; place-content:center; justify-items:center; gap:6px; padding:24px; text-align:center; font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif; background:#FFF0EC; color:#84454B; box-sizing:border-box; }
+  img { height:min(170px,30vh); }
+  h1 { margin:8px 0 0; font-size:20px; color:#35070F; } p { margin:0; }
+  button { margin-top:16px; min-height:50px; padding:0 28px; border:0; border-radius:14px; background:#B3122F; color:#fff; font:600 16px/1 inherit; font-family:inherit; }
+  @media (prefers-color-scheme:dark) { body { background:#22060C; color:#DDA9A8; } h1 { color:#FFE9E3; } button { background:#FF8089; color:#2A0610; } }
+</style>
+</head>
+<body>
+<img src="/art/empty-stage.webp" alt="">
+<h1>ไม่มีอินเทอร์เน็ต</h1>
+<p>ห้องและคิวเพลงยังอยู่ครบ ต่อเน็ตแล้วจะกลับเข้าไปให้เอง</p>
+<button onclick="location.reload()">ลองอีกครั้ง</button>
+<script>
+  // "online" can come a moment before the internet really works, so ask until something answers
+  const back = () => fetch('/sw.js', { method: 'HEAD', cache: 'no-store' }).then((r) => { if (r.ok) location.reload() }, () => {})
+  addEventListener('online', back)
+  setInterval(back, 3000)
+</script>
+</body>
+</html>

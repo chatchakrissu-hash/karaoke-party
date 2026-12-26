@@ -1,0 +1,95 @@
+'use client'
+import { useEffect, useState, type FormEvent, type RefObject } from 'react'
+import { useRouter } from 'next/navigation'
+import { useTheme } from 'next-themes'
+import { Download, LogOut, Moon, Pencil, Sun, UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
+import { copy } from '@/lib/copy'
+import { sings, type Clock, type Room } from '@/lib/useRoom'
+import { Sheet } from '@/components/ui/sheet'
+import { Qr } from '@/components/ui/bits'
+import { useInstall } from '@/components/ui/install'
+import { Tile } from '@/components/ui/tile'
+import type { Act, Page } from './Phone'
+import { Remote } from './Remote'
+
+export function VoteSheet({ name, send, close }: { name: string; send: (n: number) => Promise<void>; close: () => void }) {
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { navigator.vibrate?.(200) }, [])             // the phone may be lying on the table
+  return (
+    <Sheet title={copy.vote.title(name)} line={copy.vote.line} onClose={close}>
+      <div className="votes">{copy.vote.points.map(([n, t]) => <button key={n} disabled={busy} onClick={async () => { setBusy(true); await send(n); setBusy(false) }}>{t}<b>{n}</b></button>)}</div>
+    </Sheet>
+  )
+}
+
+/** The remote control in a frame at the top, everything else in a grid under it. */
+export function MoreSheet({ room, me, act, clock, go: open, close, left }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; left: () => void }) {
+  const router = useRouter()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [step, setStep] = useState<'menu' | 'name' | 'leave' | 'invite' | 'swap'>('menu')
+  const mine = room.members.find((m) => m.id === me)?.name ?? ''
+  const [name, setName] = useState(mine)
+  const [busy, setBusy] = useState(false)
+  const install = useInstall()
+  const host = room.owner === me, may = host || (room.tv !== null && sings(room.current, me)), dark = resolvedTheme === 'dark'
+  const run = async (fn: string, args: Record<string, unknown>, done?: string) => { setBusy(true); const ok = await act(fn, args, done); setBusy(false); if (ok) close(); return ok }
+
+  if (install.steps) return install.steps                      // instead of the menu, not on top of it; closing it returns here
+  if (step === 'name') {
+    const save = (e: FormEvent) => { e.preventDefault(); void run('rename_me', { p_room: room.id, p_name: name }, copy.more.renamed) }
+    return (
+      <Sheet title={copy.more.rename} onClose={close}>
+        <form onSubmit={save} noValidate>
+          <label htmlFor="newName">{copy.more.newName}</label>
+          <input id="newName" className="in mb-4" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} />
+          <button className="btn" disabled={busy || !name.trim()}>{copy.more.save}</button>
+        </form>
+      </Sheet>
+    )
+  }
+  if (step === 'invite') {
+    const link = `${location.origin}/r/${room.code}`
+    const send = async () => {
+      if (navigator.share) { try { await navigator.share({ title: copy.app, text: copy.more.shareText(room.code), url: link }) } catch { /* closed without sending */ } return }
+      await navigator.clipboard.writeText(link); toast(copy.more.copied); close()
+    }
+    return (
+      <Sheet title={copy.more.invite} line={copy.more.inviteLine} onClose={close}>
+        <Qr text={link} label={copy.more.invite} />
+        <p className="bigcode">{room.code}</p>
+        <button className="btn" onClick={send}>{copy.more.share}</button>
+      </Sheet>
+    )
+  }
+  if (step === 'swap') {
+    return (
+      <Sheet title={copy.more.swapAsk} line={copy.more.swapLine(room.code)} onClose={close}>
+        <button className="btn mt-4" disabled={busy} onClick={() => run('release_tv', { p_room: room.id }, copy.more.swapped)}>{copy.more.swapTv}</button>
+        <button className="btn alt mt-2.5" onClick={close}>{copy.lyrics.cancel}</button>
+      </Sheet>
+    )
+  }
+  if (step === 'leave') {
+    const go = async () => { if (await run(host ? 'close_room' : 'leave_room', { p_room: room.id }) && !host) { left(); router.push('/') } }
+    return (
+      <Sheet title={host ? copy.more.closeAsk : copy.more.leaveAsk} line={host ? copy.more.closeLine : copy.more.leaveLine} onClose={close}>
+        <button className="btn mt-4" onClick={close}>{copy.more.stay}</button>
+        <button className="btn alt mt-2.5" onClick={go} disabled={busy}>{host ? copy.more.close : copy.more.leave}</button>
+      </Sheet>
+    )
+  }
+  const offer = install.view !== null && install.view !== 'installed'
+  return (
+    <Sheet title={copy.nav.more} quiet={may} onClose={close}>
+      {may && <Remote room={room} me={me} act={act} clock={clock} go={open} close={close} swap={() => setStep('swap')} />}
+      <div className="tiles">
+        <Tile icon={UserPlus} tone="yellow" label={copy.more.invite} note={room.code} span={offer ? 2 : 3} onClick={() => setStep('invite')} />
+        {offer && <Tile icon={Download} tone="teal" label={copy.more.app} onClick={install.start} />}
+        <Tile icon={dark ? Sun : Moon} tone="plain" label={dark ? copy.more.light : copy.more.dark} onClick={() => setTheme(dark ? 'light' : 'dark')} />
+        <Tile icon={Pencil} tone="plain" label={copy.more.rename} onClick={() => setStep('name')} />
+        <Tile icon={LogOut} tone="red" label={host ? copy.more.close : copy.more.leave} onClick={() => setStep('leave')} />
+      </div>
+    </Sheet>
+  )
+}
