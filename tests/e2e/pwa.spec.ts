@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { live, party, tab } from './support'
+import { expect, type Page } from '@playwright/test'
+import { live, party, tab, test } from './support'
 
 test.use({ serviceWorkers: 'allow' })
 const phone = { viewport: { width: 390, height: 800 } }

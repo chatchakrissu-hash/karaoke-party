@@ -2,7 +2,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { copy } from '@/lib/copy'
-import { Beside } from '@/components/ui/sheet'
+import { Place } from '@/components/ui/sheet'
 
 const COLORS = ['#FFC93C', '#FF6F86', '#17A398', '#E0203F', '#FFF7F3', '#FF9A3C']
 const EACH = 2000                               // slow on purpose: quick flashes can make people ill
@@ -20,7 +20,7 @@ export function askToFeel() {
 export function GlowStick({ serverNow, wave, close }: { serverNow: () => number; wave: () => void; close: () => void }) {
   const [step, setStep] = useState(() => Math.floor(serverNow() / EACH))
   const [waves, setWaves] = useState(0)
-  const latest = useRef(wave), place = useContext(Beside)
+  const latest = useRef(wave), place = useContext(Place)
   useEffect(() => { latest.current = wave })
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>

@@ -15,6 +15,7 @@ import { Chips, Crowd, Wings } from './Crowd'
 import { NewYear } from './NewYear'
 import { Score, scoreTime } from './Score'
 import { useCrowd } from './useCrowd'
+import { useRelay } from './useRelay'
 
 /** Keeps trying until the network is back: a dropped request must not freeze the show. */
 function insist(run: () => Promise<unknown>, wait: number) {
@@ -48,9 +49,11 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   }, [router])
 
   const { hear: cheers, follow, forget, biggest, shouts, throws, cheering, malai, fever, meter } = useCrowd()
+  const relay = useRelay(), roomId = seat?.id
   const hear = useCallback((event: string, p: Record<string, unknown>) => {
     if (event === 'votes') setVotes(p as { song: number; avg: number; n: number }); else cheers(event, p)
-  }, [cheers])
+    if (event === 'cheer' && roomId) void relay(roomId, p)
+  }, [cheers, relay, roomId])
 
   const { room, live, error, refresh, clock, serverNow, me } = useRoom('tv', seat?.id ?? null, hear)
   const id = room?.id, scene = room?.scene, song = room?.current ?? null, songId = song?.id ?? null
@@ -108,7 +111,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
       },
       playing: () => { setTap(false); setOffline(false); report() },
       refused: () => setRefused(now.current.songId),
-      offline: () => setOffline(true),
+      offline: () => setOffline(true), ready: () => setOffline(false),
     })
     player.current = p
     return () => { p.destroy(); player.current = null }
@@ -169,7 +172,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
       const running = p.state === PLAYING
       const drift = running && Math.abs(p.time - clipTime(clock.current)) > 1.2
       if (running && (since > 15_000 || (drift && since > 2000))) { sent = Date.now(); report() }
-      idle = running || p.state === BUFFERING ? 0 : idle + 1
+      idle = running || p.state === BUFFERING || !p.ready ? 0 : idle + 1
       if (idle === (n.own ? 6 : 12)) setTap(true)      // seconds of nothing: the browser wants a click first. An iPhone always does, for the first song
     }, 500)
     return () => clearInterval(t)
@@ -178,7 +181,6 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   // ── the owner's phone as the screen: its own pages, on demand ──
   const filled = useFilled(), tall = useTall()
   const [menu, setMenu] = useState(false)
-  const [place, setPlace] = useState<HTMLElement | null>(null)
   const [shut, setShut] = useState<number | null>(null)                    // the song whose score the owner chose not to give
   const judge = scene === 'score' && Boolean(room?.owner && song && !sings(song, room.owner)) && shut !== songId
   const split = Boolean(own) && (tall || menu || judge)
@@ -258,7 +260,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
       </div>
       {/* Android plays from this key too; an iPhone obeys only a tap on the clip itself, which is what the words say */}
       {own && tap && scene === 'sing' && <button className="tapclip" onClick={() => player.current?.play()}><Play className="i" aria-hidden />{copy.own.tap}</button>}
-      {own && split && <div className="beside" ref={setPlace}>{place && <Beside value={place}><Phone code={own} searchOn={searchOn} first={tall ? undefined : 'add'} /></Beside>}</div>}
+      {own && split && <div className="beside"><Beside value={true}><Phone code={own} searchOn={searchOn} first={tall ? undefined : 'add'} /></Beside></div>}
       {own && (
         <div className="rail" role="group" aria-label={copy.own.keys}>
           <button aria-expanded={split} onClick={() => { setMenu(!split); setShut(split ? songId : null) }}>{split ? <X className="i" aria-hidden /> : <Menu className="i" aria-hidden />}{split ? copy.own.hide : copy.own.menu}</button>

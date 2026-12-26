@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 import QRCode from 'qrcode'
-import { enter, live, party, phonePage, tvPage } from './support'
+import { enter, live, party, phonePage, test, tvPage } from './support'
 
 /**
  * A film of the TV as a phone's camera sees it: the real screen, tilted, in a dim room, a little soft and grainy.

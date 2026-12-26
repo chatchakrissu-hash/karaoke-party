@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { book, bookLink, enter, jump, live, party, phonePage, remote, start, tab, tvPage, useLink, yt } from './support'
+import { expect } from '@playwright/test'
+import { book, bookLink, enter, jump, live, party, phonePage, remote, start, tab, test, tvPage, useLink, yt } from './support'
 
 test('P2-ROOM-01 02 03 05 09 create, own, join, reload', async ({ browser }) => {
   const { tv, owner, code } = await party(browser)
@@ -328,4 +328,43 @@ test('P5-NY-01 the last ten seconds, the greeting, and back to singing', async (
   await expect(tv.getByRole('heading', { name: 'สวัสดีปีใหม่ 2570' })).toBeVisible({ timeout: 14_000 })
   await expect(tv.getByTestId('newyear')).toHaveCount(0, { timeout: 18_000 })
   await expect.poll(async () => (await yt(tv)).s).toBe(1)
+})
+
+test('P4-SRCH-04 karaoke or ordinary songs: asked for separately, and only when the button is pressed', async ({ browser }) => {
+  const { tv, code } = await party(browser)
+  const fon = await phonePage(browser, '/')
+  // as if the site had its YouTube key. Entering from the home page, so only the page's data is changed, not the page itself
+  await fon.route(new RegExp(`/r/${code}`), async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replaceAll('"searchOn":false', '"searchOn":true') }) })
+  const asked: { q: string; kind: string }[] = []
+  await fon.route('**/api/search', (r) => {
+    const b = r.request().postDataJSON() as { q: string; kind: string }; asked.push(b)
+    return r.fulfill({ json: [{ video: b.kind === 'song' ? 'SONGCLIP000' : 'KARACLIP000', title: b.q, artist: b.kind === 'song' ? 'วงต้นฉบับ' : 'ช่องคาราโอเกะ', lead: 0 }] })
+  })
+  await fon.getByRole('textbox', { name: 'รหัสห้อง' }).fill(code); await fon.getByRole('button', { name: 'เข้าร่วมห้อง' }).click()
+  await enter(fon, 'ฝน', 'เข้าห้อง'); await live(fon)
+  const kind = (n: string) => fon.getByRole('group', { name: 'แบบของเพลง' }).getByRole('button', { name: n }), found = fon.getByTestId('youtube')
+  await expect(kind('คาราโอเกะ')).toHaveAttribute('aria-pressed', 'true')                                // karaoke unless they choose otherwise
+  await fon.getByLabel('ค้นหาเพลง').fill('แพ้ทาง')
+  await expect(fon.getByTestId('songs')).toContainText('แพ้ทาง')
+  await fon.getByRole('button', { name: 'ค้น "แพ้ทาง" ใน YouTube' }).click()
+  await expect(found).toContainText('ช่องคาราโอเกะ')
+
+  await kind('เพลงปกติ').click()
+  await expect(fon.getByTestId('songs')).toHaveCount(0); await expect(found).toHaveCount(0)              // our list is all karaoke, so it steps aside
+  await expect(fon.getByText('มีเสียงนักร้องอยู่ด้วย')).toBeVisible()
+  await fon.waitForTimeout(600); expect(asked.length).toBe(1)                                            // choosing costs nothing
+  if (process.env.SHOTS) await fon.screenshot({ path: `${process.env.SHOTS}/song-ask.png` })
+  await fon.getByLabel('ค้นหาเพลง').press('Enter')                                                       // the phone's own search key does the same
+  await expect(found).toContainText('วงต้นฉบับ')
+  expect(asked.map((a) => a.kind)).toEqual(['karaoke', 'song'])
+  if (process.env.SHOTS) await fon.screenshot({ path: `${process.env.SHOTS}/song-found.png` })
+  await found.getByRole('button', { name: 'จองเพลง แพ้ทาง' }).click(); await fon.getByRole('button', { name: 'จองเพลงนี้' }).click()
+  await start(tv)
+  expect((await yt(tv)).v).toBe('SONGCLIP000')
+
+  await fon.getByLabel('ค้นหาเพลง').fill('')
+  await expect(fon.getByText('พิมพ์ชื่อเพลงหรือศิลปิน')).toBeVisible()
+  await kind('คาราโอเกะ').click()
+  await expect(fon.getByTestId('songs').getByRole('listitem').first()).toBeVisible()
+  expect(asked.length).toBe(2)
 })

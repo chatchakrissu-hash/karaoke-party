@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Search } from 'lucide-react'
+import { MicVocal, Music, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { call, token } from '@/lib/backend'
 import { copy } from '@/lib/copy'
@@ -24,6 +24,7 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
   const [list, setList] = useState<Pick[] | null>(null)
   const [error, setError] = useState('')
   const [again, setAgain] = useState(0)
+  const [kind, setKind] = useState<'karaoke' | 'song'>('karaoke')          // our own list has only karaoke; ordinary songs come from YouTube
   const [tube, setTube] = useState<{ q: string; list: Pick[] | null } | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
   const [paste, setPaste] = useState(false)
@@ -39,14 +40,15 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
     }, words ? 180 : 0)
     return () => { stale = true; clearTimeout(t) }
   }, [words, genre, again])
-  useEffect(() => { setTube(null) }, [words])
+  useEffect(() => { setTube(null) }, [words, kind])
 
+  const key = `${kind} ${words}`
   const youtube = async () => {
-    setTube({ q: words, list: null })
+    setTube({ q: key, list: null })
     try {
-      const got = await get<Pick[]>('/api/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await token('phone')}` }, body: JSON.stringify({ room: room.id, q: words }) })
-      setTube((t) => (t?.q === words ? { q: words, list: got } : t))
-    } catch (e) { setTube(null); toast.error(problem(e).message) }
+      const got = await get<Pick[]>('/api/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await token('phone')}` }, body: JSON.stringify({ room: room.id, q: words, kind }) })
+      setTube((t) => (t?.q === key ? { q: key, list: got } : t))
+    } catch (e) { setTube((t) => (t?.q === key ? null : t)); toast.error(problem(e).message) }
   }
 
   const row = (s: Pick) => {
@@ -60,20 +62,29 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
     )
   }
 
+  const link = <button className="btn alt my-2" onClick={() => setPaste(true)}>{copy.add.paste}</button>
   return (
     <div className="page">
       <h1>{copy.nav.add}</h1>
-      <div className="find"><Search className="i" aria-hidden /><input className="in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={copy.add.find} aria-label={copy.add.findLabel} maxLength={60} /></div>
-      <div className="chips">{copy.add.genres.map((g) => <button key={g} aria-pressed={g === genre} onClick={() => setGenre(g)}>{g}</button>)}</div>
-      <button className="btn alt my-2" onClick={() => setPaste(true)}>{copy.add.paste}</button>
+      <div className="find"><Search className="i" aria-hidden /><input className="in" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && kind === 'song' && words.length > 1 && !tube) void youtube() }} placeholder={copy.add.find} aria-label={copy.add.findLabel} maxLength={60} /></div>
+      {searchOn && (
+        <div className="order" role="group" aria-label={copy.add.kind}>
+          {(['karaoke', 'song'] as const).map((k) => <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{k === 'song' ? <Music aria-hidden /> : <MicVocal aria-hidden />}{copy.add.kinds[k]}</button>)}
+        </div>
+      )}
+      {kind === 'song' ? <p className="sub">{copy.add.songNote}</p> : <div className="chips">{copy.add.genres.map((g) => <button key={g} aria-pressed={g === genre} onClick={() => setGenre(g)}>{g}</button>)}</div>}
+      {kind === 'karaoke' && link}
 
-      {error ? <div className="empty" role="status"><b>{error}</b><button className="btn" onClick={() => { setError(''); setAgain(again + 1) }}>{copy.gone.retry}</button></div>
+      {kind === 'song' ? words.length < 2 && <div className="empty short"><b>{copy.add.songEmpty}</b>{copy.add.songEmptyLine}</div>
+        : error ? <div className="empty" role="status"><b>{error}</b><button className="btn" onClick={() => { setError(''); setAgain(again + 1) }}>{copy.gone.retry}</button></div>
         : !list ? <ul aria-busy="true">{[0, 1, 2, 3].map((i) => <li className="row skeleton" key={i}><span className="th" /><div className="g"><b /><span /></div></li>)}</ul>
         : <ul data-testid="songs">{list.map(row)}</ul>}
-      {list?.length === 0 && !error && !tube && <div className="empty short"><b>{copy.add.none}</b>{copy.add.noneLine}</div>}
+      {kind === 'karaoke' && list?.length === 0 && !error && !tube && <div className="empty short"><b>{copy.add.none}</b>{copy.add.noneLine}</div>}
 
-      {searchOn && words.length > 1 && !tube && <button className="btn alt mt-4" onClick={youtube}>{copy.add.youtube(words)}</button>}
+      {searchOn && words.length > 1 && !tube && <button className={`btn mt-4 ${kind === 'song' ? '' : 'alt'}`} onClick={youtube}>{copy.add.youtube(words)}</button>}
       {tube && <><h2 className="sub mt-5" role="status">{tube.list ? (tube.list.length ? copy.add.fromYoutube : copy.add.youtubeNone) : copy.add.youtubeBusy}</h2><ul data-testid="youtube">{tube.list?.map(row)}</ul></>}
+
+      {kind === 'song' && link}
 
       {paste && <PasteSheet close={() => setPaste(false)} use={(p) => { setPaste(false); setPick(p) }} />}
       {pick && <BookSheet pick={pick} room={room} me={me} close={() => setPick(null)} />}

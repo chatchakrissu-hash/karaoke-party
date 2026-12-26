@@ -237,7 +237,7 @@ test('votes: friends only, one each, and the average is kept', async () => {
   assert.equal((await sql('select score from private.songs where id = $1', [song]))[0].score, 95)
 })
 
-test('cheers reach the TV topic only, and mashing the button is ignored', async () => {
+test('a cheer goes to the TV topic alone, and mashing the button is ignored', async () => {
   const p = await party()
   await book(p.room, p.ids[0], 'เพลง')
   await rpc(db, p.tv, 'next_song', { p_room: p.room })
@@ -269,6 +269,7 @@ test('quick taps travel together and are all counted; words reach the TV with a 
   await fails(cheer(fan, 'bomb', 1), 'BAD_CHEER'); assert.equal(await cheer(randomUUID(), 'clap', 1), -1)
 
   await say(fan, '  เสียง\n\tดีมาก  '); assert.deepEqual((await last('say')).payload, { name: 'ต้น', text: 'เสียง ดีมาก' }); assert.equal((await last('say')).topic, 'tv:' + p.room)
+  assert.deepEqual((await last('crowd')).payload, { said: { name: 'ต้น', text: 'เสียง ดีมาก' } }); assert.equal((await last('crowd')).topic, 'room:' + p.room)      // and to every phone
   await fails(say(fan, 'อีกที'), 'SAY_SLOW'); await rest()
   await fails(say(fan, ' \n '), 'SAY_EMPTY'); await fails(say(randomUUID(), 'ฮัลโหล'), 'NOT_IN_ROOM')
   await say(fan, 'ก'.repeat(90)); assert.equal((await last('say')).payload.text.length, 40)
@@ -417,4 +418,18 @@ test('no table is reachable and no function works without signing in', async () 
   assert.deepEqual(fns.filter((f) => f.anon).map((f) => f.sig), [])
   assert.deepEqual(fns.filter((f) => f.nspname === 'private' && f.auth).map((f) => f.sig), ['private.can_listen(text)'])
   await fails(as(db, randomUUID(), `insert into realtime.messages (topic, extension, event) values ('room:x', 'broadcast', 'state')`), 'row-level security')
+})
+
+test('the TV hands the cheering on to every phone: only the TV, only names in the room, and never more than it should', async () => {
+  const p = await party(), [singer, fan] = p.ids, pass = (u, list) => rpc(db, u, 'pass_cheers', { p_room: p.room, p_cheers: JSON.stringify(list) })
+  const sent = () => sql(`select topic, payload from realtime.messages where event = 'crowd' and topic like '%' || $1 order by id`, [p.room])
+  await pass(p.tv, [{ name: 'ต้น', kind: 'clap', n: 14 }, { name: 'ฝน', kind: 'heart' }, { name: 'คนนอก', kind: 'clap', n: 1 }, { name: 'ต้น', kind: '<b>', n: 1 }, { name: 'ต้น', kind: 'rose', n: 5000 }])
+  const [one] = await sent()
+  assert.equal(one.topic, 'room:' + p.room)
+  assert.deepEqual(one.payload.cheers.sort((a, b) => a.kind.localeCompare(b.kind)), [{ name: 'ต้น', kind: 'clap', n: 14 }, { name: 'ฝน', kind: 'heart', n: 1 }, { name: 'ต้น', kind: 'rose', n: 99 }])
+  for (const u of [p.owner, singer, fan, randomUUID()]) await fails(pass(u, [{ name: 'ต้น', kind: 'clap', n: 1 }]), 'NOT_ALLOWED')
+  await pass(p.tv, []); await pass(p.tv, [{ name: 'คนนอก', kind: 'clap', n: 1 }]); await fails(pass(p.tv, { name: 'ต้น' }), 'BAD_CHEER')
+  assert.equal((await sent()).length, 1)                                    // nothing to say is not a message
+  await rpc(db, fan, 'leave_room', { p_room: p.room }); await pass(p.tv, [{ name: 'ต้น', kind: 'clap', n: 1 }])
+  assert.equal((await sent()).length, 1)                                    // someone who left does not cheer any more
 })

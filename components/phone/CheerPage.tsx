@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { copy, type Cheer } from '@/lib/copy'
 import { singers, type Room } from '@/lib/useRoom'
 import { CheerIcon } from '@/components/ui/bits'
@@ -9,15 +9,17 @@ import { useTaps } from './useTaps'
 
 type Fly = { key: number; kind: Cheer; x: number; y: number; r: number }
 
-export function CheerPage({ room, act, serverNow }: { room: Room; act: Act; serverNow: () => number }) {
+/** `full` asks for the whole phone: the light stick is no use as half a screen under a clip. */
+export function CheerPage({ room, act, serverNow, full }: { room: Room; act: Act; serverNow: () => number; full: (on: boolean) => void }) {
   const on = room.scene === 'sing' && room.current !== null
   const { tap, combo } = useTaps(room.id)
   const [flying, setFlying] = useState<Fly[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [stick, setStick] = useState(false)
+  useEffect(() => { if (!stick) return; full(true); return () => full(false) }, [stick, full])
   const [sent, setSent] = useState(0)
-  const air = useRef<HTMLDivElement>(null)                       // the whole screen, or only the column beside the clip
+  const air = useRef<HTMLDivElement>(null)                       // the page without the clip
 
   const press = (kind: Cheer) => (e: MouseEvent<HTMLButtonElement>) => {
     const b = e.currentTarget.getBoundingClientRect(), o = air.current?.getBoundingClientRect() ?? { left: 0, top: 0 }

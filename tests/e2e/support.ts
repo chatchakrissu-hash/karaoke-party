@@ -1,33 +1,37 @@
-import { expect, type Browser, type Page } from '@playwright/test'
+import { expect, test as base, type Browser, type Page } from '@playwright/test'
+
+/** Closes every phone and TV a test opened. Left open they pile up until the computer runs out of memory. */
+export const test = base.extend<{ tidy: void }>({ tidy: [async ({ browser }, use) => { await use(); await Promise.all(browser.contexts().map((c) => c.close())) }, { auto: true }] })
 
 /** Stands in for YouTube's player script: same commands and events, time runs for real, no network. */
 const FAKE_YOUTUBE = `
 window.YT = { Player: class {
   constructor(el, o) {
-    this.o = o; this.t = 0; this.s = -1; this.d = 78; window.fakeYt = this;
+    this.o = o; this.t = 0; this.s = -1; this.d = 78; this.quiet = Boolean(o.playerVars.mute); this.rate = 1; this.jumps = 0; window.fakeYt = this;
     const f = document.createElement('div'); f.id = 'fake'; f.tabIndex = -1; f.style.cssText = 'position:absolute;inset:0'; el.replaceWith(f);
     f.addEventListener('click', () => { if (this.s === 1) this.go(2); else if (this.s === 2) this.go(1) });      // the real one does this too
     setTimeout(() => o.events.onReady(), 30);
-    setInterval(() => { if (this.s === 1) { this.t += 0.1; if (this.t >= this.d) this.go(0) } }, 100);
+    this.beat = setInterval(() => { if (this.s === 1) { this.t += 0.1 * this.rate; if (this.t >= this.d) this.go(0) } }, 100);
   }
-  go(s) { this.s = s; this.o.events.onStateChange({ data: s }) }
-  loadVideoById({ videoId, startSeconds }) { this.v = videoId; this.t = startSeconds || 0; if (videoId === 'BLOCKED0000') return this.o.events.onError({ data: 150 }); this.go(3); clearTimeout(this.w); this.w = setTimeout(() => { if (this.s === 3) this.go(1) }, 150) }
-  playVideo() { if (this.v) this.go(1) } pauseVideo() { clearTimeout(this.w); this.go(2) } stopVideo() { clearTimeout(this.w); this.v = null; this.s = 5 }
-  seekTo(t) { this.t = t } getCurrentTime() { return this.t } getDuration() { return this.v ? this.d : 0 } getPlayerState() { return this.s } destroy() {}
+  go(s) { this.s = s; if (s === 1) this.began = true; this.o.events.onStateChange({ data: s }) }
+  loadVideoById({ videoId, startSeconds }) { this.v = videoId; this.t = startSeconds || 0; this.began = false; if (videoId === 'BLOCKED0000') return this.o.events.onError({ data: 150 }); this.go(3); clearTimeout(this.w); this.w = setTimeout(() => { if (this.s === 3) this.go(1) }, 150) }
+  playVideo() { if (this.v) this.go(1) } pauseVideo() { clearTimeout(this.w); if (this.began) this.go(2); else this.s = -1 } stopVideo() { clearTimeout(this.w); this.v = null; this.s = 5 }
+  mute() { this.quiet = true } unMute() { this.quiet = false } setPlaybackRate(r) { this.rate = r }
+  seekTo(t) { this.t = t; this.jumps++ } getCurrentTime() { return this.t } getDuration() { return this.v ? this.d : 0 } getPlayerState() { return this.s } destroy() { clearInterval(this.beat); clearTimeout(this.w); this.s = -1; this.v = null }
 } };
 window.onYouTubeIframeAPIReady();
 `
 /** Made-up words: no real song's lyrics belong in this repo. One line every two seconds of a 60-second recording. */
 const SHEET = [{ dur: 60, lines: Array.from({ length: 28 }, (_, i) => ({ at: 4 + i * 2, text: `บรรทัดทดสอบ ${i + 1}` })) }]
 
-type FakeWindow = Window & { fakeYt: { t: number; s: number; v: string } }
-export const yt = (tv: Page) => tv.evaluate(() => { const y = (window as unknown as FakeWindow).fakeYt; return { t: y.t, s: y.s, v: y.v } })
+type FakeWindow = Window & { fakeYt: { t: number; s: number; v: string; quiet: boolean; rate: number; jumps: number } }
+export const yt = (tv: Page) => tv.evaluate(() => { const y = (window as unknown as FakeWindow).fakeYt; return { t: y.t, s: y.s, v: y.v, quiet: y.quiet, rate: y.rate, jumps: y.jumps } })
 export const jump = (tv: Page, t: number) => tv.evaluate((t) => { (window as unknown as FakeWindow).fakeYt.t = t }, t)
 
 async function open(browser: Browser, phone: boolean, path: string) {
   const context = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 720 }, reducedMotion: 'reduce' })
   const page = await context.newPage()
-  await page.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE_YOUTUBE }))
+  await page.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE_YOUTUBE }))
   await page.route('https://i.ytimg.com/**', (r) => r.abort())
   await page.route('**/api/lyrics?**', (r) => r.fulfill({ json: new URL(r.request().url()).searchParams.get('t') === 'ไม่มีเนื้อ' ? [] : SHEET }))
   await page.route('**/api/video?**', (r) => {

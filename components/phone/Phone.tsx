@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlignLeft, Ellipsis, Heart, ListMusic, Plus, SlidersHorizontal, Smartphone, Star } from 'lucide-react'
+import { AlignLeft, Ellipsis, Heart, ListMusic, MonitorOff, MonitorPlay, Plus, SlidersHorizontal, Smartphone, Star, Volume2, VolumeX } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
@@ -9,20 +9,23 @@ import { problem } from '@/lib/problems'
 import { fillScreen, keptScreen } from '@/lib/screen'
 import { clipTime, singers, sings, useRoom, type Room } from '@/lib/useRoom'
 import { Thumb, useAwake } from '@/components/ui/bits'
-import { Beside } from '@/components/ui/sheet'
+import { Beside, Place } from '@/components/ui/sheet'
 import { CodeForm } from '@/components/Home'
 import { NameForm } from './NameForm'
 import { Lyrics } from './Lyrics'
 import { Queue } from './Queue'
 import { AddSong } from './AddSong'
+import { Buzz, useBuzz } from './Buzz'
 import { CheerPage } from './CheerPage'
 import { Controls } from './Controls'
 import { ScreenSheet } from './ScreenSheet'
 import { MoreSheet, VoteSheet } from './Sheets'
+import { Watch } from './Watch'
 
 type Peek = { id: string; code: string; people: number; mine: boolean }
 /** sonner takes its colours from these variables on its own element; ordinary CSS loses to its built-in rules */
 const TOAST = { '--normal-bg': 'var(--ink)', '--normal-text': 'var(--canvas)', '--normal-border': 'transparent', '--border-radius': '14px', fontFamily: 'inherit' } as React.CSSProperties
+const SHOWN = 'karaoke-clip'
 export type Page = 'lyrics' | 'queue' | 'add' | 'cheer'
 /** Runs something the person asked for; if it is refused, says why. */
 export type Act = (fn: string, args: Record<string, unknown>, done?: string) => Promise<boolean>
@@ -56,16 +59,22 @@ function Note({ title, line, action, go }: { title: string; line?: string; actio
 function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; first?: Page; left: () => void }) {
   const router = useRouter()
   useAwake()
-  const me = useRef('')
+  const me = useRef(''), called = useRef('')
+  const { hear, ...buzz } = useBuzz()
   const { room, live, error, refresh, clock, serverNow, me: uid } = useRoom('phone', id, (event, p) => {
     if (event === 'removed' && (p.for as (string | null)[]).includes(me.current)) toast(copy.queue.removedByHost(String(p.title)), { duration: 7000 })
+    if (event === 'crowd') hear(p, called.current)
   })
-  useEffect(() => { me.current = uid }, [uid])
+  useEffect(() => { me.current = uid; called.current = room?.members.find((m) => m.id === uid)?.name ?? '' }, [uid, room?.members])
   const [page, setPage] = useState<Page | null>(first ?? null)
   const [more, setMore] = useState(false)
   const [ctl, setCtl] = useState(false)
   const [own, setOwn] = useState(false)
-  const beside = useContext(Beside) !== null
+  const beside = useContext(Beside)
+  const [under, setUnder] = useState<HTMLElement | null>(null)        // the page without the clip: sheets open in here
+  const [see, setSee] = useState(() => localStorage.getItem(SHOWN) !== null)         // the clip on this phone too, once this person asks. Most stand in front of the screen, and share its Wi-Fi
+  const [sound, setSound] = useState(false)
+  const [full, setFull] = useState(false)
   const [voted, setVoted] = useState<number | null>(null)
   const [later, setLater] = useState<number | null>(null)       // closed the score sheet without choosing
 
@@ -99,13 +108,25 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
   const judge = over && !sings(song, uid), vote = judge && voted !== song.id
   const screenHere = !beside && room.tv !== null && keptScreen()?.tv === room.tv       // this phone is the screen, but someone pressed back
   const judged = over && !judge && !turn ? (room.members.some((m) => !sings(song, m.id)) ? copy.vote.wait : copy.vote.alone) : judge && !vote ? copy.vote.given : ''
+  const clip = song !== null && room.tv !== null && !beside && !screenHere, watching = clip && see && !full
+  const toggle = () => { if (see) localStorage.removeItem(SHOWN); else localStorage.setItem(SHOWN, '1'); setSee(!see); setSound(false) }
   const props = { room, me: uid, act, clock, go: setPage }
 
   return (
-    <main className="phone" data-live={live}>
+    <main className={`phone ${watching ? 'watching' : ''}`} data-live={live}>
+      {see && !beside && !screenHere && <div className="top" hidden={!watching}><Watch room={room} song={song} clock={clock} sound={sound} show={watching} /></div>}
+      <div className="under" ref={setUnder}><Place value={under}>
       <div className="now">
-        {song && <Thumb video={song.video} />}
+        {song && !watching && <Thumb video={song.video} />}
         <div className="t" data-testid="now"><b>{song ? song.title : copy.now.room(room.code)}</b><span>{song ? `${nowText(room)} · ${singers(song)}` : copy.now.idle(queue.length)}</span></div>
+        {clip && !full && (
+          <div className="eyes">
+            {see && <button aria-label={sound ? copy.watch.quiet : copy.watch.loud} title={sound ? copy.watch.quiet : copy.watch.loud} onClick={() => setSound(!sound)}>{sound ? <Volume2 className="i" aria-hidden /> : <VolumeX className="i" aria-hidden />}</button>}
+            {see
+              ? <button aria-label={copy.watch.hide} title={copy.watch.hide} onClick={toggle}><MonitorOff className="i" aria-hidden /></button>
+              : <button className="see" onClick={toggle}><MonitorPlay className="i" aria-hidden />{copy.watch.show}</button>}
+          </div>
+        )}
         {may && <button className="nowbtn" aria-label={copy.ctl.open} onClick={() => setCtl(true)}><SlidersHorizontal className="i" aria-hidden /></button>}
         <div className="bar"><i ref={bar} /></div>
       </div>
@@ -120,8 +141,9 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
       {show === 'lyrics' && <Lyrics {...props} />}
       {show === 'queue' && <Queue {...props} />}
       {show === 'add' && <AddSong {...props} searchOn={searchOn} />}
-      {show === 'cheer' && <CheerPage {...props} serverNow={serverNow} />}
+      {show === 'cheer' && <CheerPage {...props} serverNow={serverNow} full={setFull} />}
 
+      {!beside && !full && <Buzz {...buzz} />}
       <nav className="nav">
         <Tab to="lyrics" show={show} go={setPage}><AlignLeft className="i" aria-hidden />{copy.nav.lyrics}</Tab>
         <Tab to="queue" show={show} go={setPage}><ListMusic className="i" aria-hidden />{copy.nav.queue}</Tab>
@@ -129,11 +151,12 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
         <Tab to="cheer" show={show} go={setPage}><Heart className="i" aria-hidden />{copy.nav.cheer}</Tab>
         <button onClick={() => setMore(true)}><Ellipsis className="i" aria-hidden />{copy.nav.more}</button>
       </nav>
-      {more && <MoreSheet {...props} close={() => setMore(false)} left={left} />}
-      {ctl && may && <Controls {...props} song={song} close={() => setCtl(false)} />}
-      {own && !room.tv && <ScreenSheet room={room} close={() => setOwn(false)} />}
-      {vote && !more && !ctl && later !== song.id && <VoteSheet name={singers(song)} close={() => setLater(song.id)} send={async (n) => { if (await act('vote', { p_song: song.id, p_points: n }, copy.vote.sent)) setVoted(song.id) }} />}
+      {under && more && <MoreSheet {...props} close={() => setMore(false)} left={left} />}
+      {under && ctl && may && <Controls {...props} song={song} close={() => setCtl(false)} />}
+      {under && own && !room.tv && <ScreenSheet room={room} close={() => setOwn(false)} />}
+      {under && vote && !more && !ctl && later !== song.id && <VoteSheet name={singers(song)} close={() => setLater(song.id)} send={async (n) => { if (await act('vote', { p_song: song.id, p_points: n }, copy.vote.sent)) setVoted(song.id) }} />}
       <Toaster position="bottom-center" offset={{ bottom: 96 }} mobileOffset={{ bottom: 96, left: 16, right: 16 }} style={TOAST} toastOptions={{ classNames: { actionButton: 'undo' } }} />
+      </Place></div>
     </main>
   )
 }

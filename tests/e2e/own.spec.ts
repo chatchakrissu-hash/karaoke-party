@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import { book, enter, jump, live, phonePage, tab, tvPage, yt } from './support'
+import { expect, type Browser, type Page } from '@playwright/test'
+import { book, enter, jump, live, phonePage, tab, test, tvPage, yt } from './support'
 
 const UP = { width: 390, height: 844 }, FLAT = { width: 844, height: 390 }
 const shot = (p: Page, name: string) => (process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null)

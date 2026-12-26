@@ -21,6 +21,22 @@ test('song and artist come out of real channel titles', () => {
   assert.deepEqual(parseTitle('เพลงของเรา &amp; เพื่อน', 'ช่องอื่น'), { title: 'เพลงของเรา & เพื่อน', artist: 'ช่องอื่น', lead: 0 })
 })
 
+test('ordinary clips: the song and the singer, whichever side each is on, without the channel\'s decorations', () => {
+  const is = (raw, channel, title, artist) => assert.deepEqual(parseTitle(raw, channel), { title, artist, lead: 0 }, raw)
+  is('ฝุ่น - BIG ASS「Official MV」', 'GMM GRAMMY OFFICIAL', 'ฝุ่น', 'BIG ASS')
+  is('แพ้ทาง - LABANOON [Official Audio]', 'genierock', 'แพ้ทาง', 'LABANOON')
+  is('SCRUBB - ทุกอย่าง [Official MV]', 'What The Duck', 'ทุกอย่าง', 'SCRUBB')
+  is('ไผ่ พงศธร - คนบ้านเดียวกัน (Official Music Video)', 'ไผ่ พงศธร Official', 'คนบ้านเดียวกัน', 'ไผ่ พงศธร')      // both Thai: the channel tells
+  is('คนบ้านเดียวกัน - ไผ่ พงศธร : อาร์ สยาม [Official MV]', 'Rsiam', 'คนบ้านเดียวกัน', 'ไผ่ พงศธร : อาร์ สยาม')
+  is('Taylor Swift - Anti-Hero (Official Music Video)', 'TaylorSwiftVEVO', 'Anti-Hero', 'Taylor Swift')
+  is('Oasis - Wonderwall (Official Video)', 'Some Channel', 'Wonderwall', 'Oasis')
+  is('ลาลาลอย (100%) - The TOYS | Official MV', 'Smallroom', 'ลาลาลอย (100%)', 'The TOYS')
+  is('คิดถึง (Miss You) | Lyric Video', 'Bodyslam Official', 'คิดถึง', 'Bodyslam')
+  is('ก่อนฤดูฝน', 'The TOYS - Topic', 'ก่อนฤดูฝน', 'The TOYS')
+  is('Official MV ฝุ่น', 'BIG ASS', 'Official MV ฝุ่น', 'BIG ASS')                                         // odd, but never empty
+  assert.equal(parseTitle('ฝุ่น - BIG ASS (Karaoke Version)', 'ช่องอื่น').title, 'ฝุ่น')
+})
+
 test('every kind of YouTube link gives the id, anything else gives null', () => {
   const id = 'J_9B4mfqe2s'
   for (const l of [`https://youtu.be/${id}?si=abc`, `https://www.youtube.com/watch?v=${id}&t=3`, `https://m.youtube.com/watch?app=desktop&v=${id}`, `https://youtube.com/shorts/${id}`]) assert.equal(videoId(l), id)

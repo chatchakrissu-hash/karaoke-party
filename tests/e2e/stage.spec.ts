@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { book, enter, heard, jump, listen, live, openRemote, party, phonePage, remote, start, tab, tvPage, yt } from './support'
+import { expect, type Page } from '@playwright/test'
+import { book, enter, heard, jump, listen, live, openRemote, party, phonePage, remote, start, tab, test, tvPage, yt } from './support'
 
 const box = async (tv: Page) => { const b = await tv.locator('.clip').boundingBox(); return b && { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) } }
 

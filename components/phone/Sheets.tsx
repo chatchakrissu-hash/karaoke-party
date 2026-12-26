@@ -33,7 +33,7 @@ export function MoreSheet({ room, me, act, clock, go: open, close, left }: { roo
   const [name, setName] = useState(mine)
   const [busy, setBusy] = useState(false)
   const install = useInstall()
-  const beside = useContext(Beside) !== null                    // this phone is the screen already
+  const beside = useContext(Beside)                             // this phone is the screen already
   const host = room.owner === me, may = host || (room.tv !== null && sings(room.current, me)), dark = resolvedTheme === 'dark'
   const run = async (fn: string, args: Record<string, unknown>, done?: string) => { setBusy(true); const ok = await act(fn, args, done); setBusy(false); if (ok) close(); return ok }
 

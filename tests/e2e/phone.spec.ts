@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { book, jump, openRemote, party, remote, start, tab, yt } from './support'
+import { expect, type Page } from '@playwright/test'
+import { book, jump, openRemote, party, remote, start, tab, test, yt } from './support'
 
 /** Playwright scrolls to whatever it clicks, so a menu pushed off the screen still "works" in a test. This looks where it really is. */
 const onScreen = (p: Page) => p.evaluate(() => {

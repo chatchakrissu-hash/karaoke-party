@@ -56,7 +56,7 @@ function Player({ room, song, run, busy, clock, close }: { room: Room; song: Son
  * in the "more" menu. Only for those who may use it: the owner always, the singer while singing.
  */
 export function Remote({ room, me, act, clock, go, close, named = true, swap, own }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; named?: boolean; swap?: () => void; own?: () => void }) {
-  const beside = useContext(Beside) !== null
+  const beside = useContext(Beside)
   const [busy, setBusy] = useState(false)
   const song = room.current, waiting = room.queue.length
   const run: Run = async (fn, args) => { setBusy(true); const ok = await act(fn, { p_room: room.id, ...args }); setBusy(false); return ok }

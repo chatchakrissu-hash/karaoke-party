@@ -54,8 +54,9 @@ for (const f of files) console.log(`${done.has(f.version) ? 'มีแล้ว 
 // pasted into the SQL Editor by hand: the tables exist but nothing recorded it
 const [seen] = await sql(`select to_regclass('private.rooms') is not null as rooms, to_regprocedure('public.jump_song(bigint,boolean,bigint)') is not null as jump, to_regprocedure('public.attach_tv(text)') is not null as phone,
   to_regprocedure('public.my_rooms()') is not null as mine, to_regprocedure('public.seek(uuid,bigint,numeric)') is not null as seek, to_regprocedure('public.say(uuid,text)') is not null as say,
+  to_regprocedure('public.pass_cheers(uuid,jsonb)') is not null as pass,
   (select count(*)::int from pg_tables where schemaname = 'public') as others`)
-const byHand = [seen.rooms && '20261225000000', seen.jump && '20261225010000', seen.phone && '20261225020000', seen.mine && '20261226000000', seen.seek && '20261226010000', seen.say && '20261226020000'].filter((v) => v && !done.has(v))
+const byHand = [seen.rooms && '20261225000000', seen.jump && '20261225010000', seen.phone && '20261225020000', seen.mine && '20261226000000', seen.seek && '20261226010000', seen.say && '20261226020000', seen.pass && '20261226030000'].filter((v) => v && !done.has(v))
 if (byHand.length) console.log(`เคยรันด้วยมือใน SQL Editor แล้ว: ${byHand.join(', ')} (apply จะจดบันทึกให้โดยไม่รันซ้ำ)`)
 if (seen.others) console.log(`ข้อควรระวัง: โปรเจกต์นี้มีตารางอื่นใน public อยู่แล้ว ${seen.others} ตาราง`)
 

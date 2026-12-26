@@ -26,7 +26,7 @@ const still: Clock = { pos: 0, dur: 0, running: false, heard: 0 }
 
 /**
  * Keeps one room in step with the database. `on` receives the small messages that are not
- * part of the room's state: `removed` for phones, `cheer`, `say` and `votes` for the TV.
+ * part of the room's state: `removed` and `crowd` for phones, `cheer`, `say` and `votes` for the TV.
  */
 export function useRoom(seat: Seat, id: string | null, on?: (event: string, payload: Record<string, unknown>) => void) {
   const [me, setMe] = useState('')
@@ -85,6 +85,7 @@ export function useRoom(seat: Seat, id: string | null, on?: (event: string, payl
             if (r?.current?.id === p.song && r.scene === 'sing') clock.current = { pos: p.pos, dur: p.dur, running: !r.paused, heard: performance.now() }
           })
           .on('broadcast', { event: 'removed' }, (m) => heard.current?.('removed', m.payload))
+          .on('broadcast', { event: 'crowd' }, (m) => heard.current?.('crowd', m.payload))
           .subscribe(status),
       ]
       if (seat === 'tv') {
