@@ -1,13 +1,15 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlignLeft, Ellipsis, Heart, ListMusic, Plus, SlidersHorizontal, Star } from 'lucide-react'
+import { AlignLeft, Ellipsis, Heart, ListMusic, Plus, SlidersHorizontal, Smartphone, Star } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { problem } from '@/lib/problems'
+import { fillScreen, keptScreen } from '@/lib/screen'
 import { clipTime, singers, sings, useRoom, type Room } from '@/lib/useRoom'
 import { Thumb, useAwake } from '@/components/ui/bits'
+import { Beside } from '@/components/ui/sheet'
 import { CodeForm } from '@/components/Home'
 import { NameForm } from './NameForm'
 import { Lyrics } from './Lyrics'
@@ -15,6 +17,7 @@ import { Queue } from './Queue'
 import { AddSong } from './AddSong'
 import { CheerPage } from './CheerPage'
 import { Controls } from './Controls'
+import { ScreenSheet } from './ScreenSheet'
 import { MoreSheet, VoteSheet } from './Sheets'
 
 type Peek = { id: string; code: string; people: number; mine: boolean }
@@ -24,7 +27,8 @@ export type Page = 'lyrics' | 'queue' | 'add' | 'cheer'
 /** Runs something the person asked for; if it is refused, says why. */
 export type Act = (fn: string, args: Record<string, unknown>, done?: string) => Promise<boolean>
 
-export function Phone({ code, searchOn }: { code: string; searchOn: boolean }) {
+/** `first` is the page to open on. Without it: the lyrics while someone sings, otherwise booking. */
+export function Phone({ code, searchOn, first }: { code: string; searchOn: boolean; first?: Page }) {
   const [peek, setPeek] = useState<Peek | null | undefined>()
   const [error, setError] = useState('')
   const [inside, setInside] = useState<string | null>(null)
@@ -38,7 +42,7 @@ export function Phone({ code, searchOn }: { code: string; searchOn: boolean }) {
   }, [code])
   useEffect(() => { void look() }, [look])
 
-  if (inside) return <Inside id={inside} searchOn={searchOn} left={() => { setInside(null); void look() }} />
+  if (inside) return <Inside id={inside} searchOn={searchOn} first={first} left={() => { setInside(null); void look() }} />
   if (error) return <Note title={error} action={copy.gone.retry} go={look} />
   if (peek === undefined) return <Note title={copy.gone.loading} />
   if (peek === null) return <main className="phone"><div className="page"><CodeForm error={problem({ message: 'ROOM_NOT_FOUND' }).message} /></div></main>
@@ -49,7 +53,7 @@ function Note({ title, line, action, go }: { title: string; line?: string; actio
   return <main className="phone"><div className="page"><div className="empty" role="status"><img src="/art/empty-stage.webp" alt="" /><b>{title}</b>{line}{action && <button className="btn" onClick={go}>{action}</button>}</div></div></main>
 }
 
-function Inside({ id, searchOn, left }: { id: string; searchOn: boolean; left: () => void }) {
+function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; first?: Page; left: () => void }) {
   const router = useRouter()
   useAwake()
   const me = useRef('')
@@ -57,9 +61,11 @@ function Inside({ id, searchOn, left }: { id: string; searchOn: boolean; left: (
     if (event === 'removed' && (p.for as (string | null)[]).includes(me.current)) toast(copy.queue.removedByHost(String(p.title)), { duration: 7000 })
   })
   useEffect(() => { me.current = uid }, [uid])
-  const [page, setPage] = useState<Page | null>(null)
+  const [page, setPage] = useState<Page | null>(first ?? null)
   const [more, setMore] = useState(false)
   const [ctl, setCtl] = useState(false)
+  const [own, setOwn] = useState(false)
+  const beside = useContext(Beside) !== null
   const [voted, setVoted] = useState<number | null>(null)
   const [later, setLater] = useState<number | null>(null)       // closed the score sheet without choosing
 
@@ -91,6 +97,7 @@ function Inside({ id, searchOn, left }: { id: string; searchOn: boolean; left: (
   const turn = mine ? copy.now.mine : place === 0 ? copy.now.mineNext : place === 1 ? copy.now.mineSoon : ''
   const over = scene === 'score' && song
   const judge = over && !sings(song, uid), vote = judge && voted !== song.id
+  const screenHere = !beside && room.tv !== null && keptScreen()?.tv === room.tv       // this phone is the screen, but someone pressed back
   const judged = over && !judge && !turn ? (room.members.some((m) => !sings(song, m.id)) ? copy.vote.wait : copy.vote.alone) : judge && !vote ? copy.vote.given : ''
   const props = { room, me: uid, act, clock, go: setPage }
 
@@ -102,7 +109,9 @@ function Inside({ id, searchOn, left }: { id: string; searchOn: boolean; left: (
         {may && <button className="nowbtn" aria-label={copy.ctl.open} onClick={() => setCtl(true)}><SlidersHorizontal className="i" aria-hidden /></button>}
         <div className="bar"><i ref={bar} /></div>
       </div>
-      {!room.tv && <div className="turn" role="status">{room.owner === uid ? copy.now.noTvOwner(location.host, room.code) : copy.now.noTvFriend}</div>}
+      {!room.tv && room.owner !== uid && <div className="turn" role="status">{copy.now.noTvFriend}</div>}
+      {!room.tv && room.owner === uid && <div className="turn pick1"><p role="status">{copy.now.noTvOwner(location.host, room.code)}</p><button onClick={() => setOwn(true)}><Smartphone className="i" aria-hidden />{copy.own.use}</button></div>}
+      {screenHere && <button className="turn" onClick={() => { fillScreen(true); router.push('/tv') }}>{copy.own.back}<Smartphone className="i" aria-hidden /></button>}
       {vote && <button className="turn" onClick={() => { setMore(false); setLater(null) }}>{copy.vote.again(singers(song))}<Star className="i" aria-hidden /></button>}
       {judged && <div className="turn" role="status">{judged}</div>}
       {room.tv && turn && <div className="turn" role="status">{turn}</div>}
@@ -122,6 +131,7 @@ function Inside({ id, searchOn, left }: { id: string; searchOn: boolean; left: (
       </nav>
       {more && <MoreSheet {...props} close={() => setMore(false)} left={left} />}
       {ctl && may && <Controls {...props} song={song} close={() => setCtl(false)} />}
+      {own && !room.tv && <ScreenSheet room={room} close={() => setOwn(false)} />}
       {vote && !more && !ctl && later !== song.id && <VoteSheet name={singers(song)} close={() => setLater(song.id)} send={async (n) => { if (await act('vote', { p_song: song.id, p_points: n }, copy.vote.sent)) setVoted(song.id) }} />}
       <Toaster position="bottom-center" offset={{ bottom: 96 }} mobileOffset={{ bottom: 96, left: 16, right: 16 }} style={TOAST} toastOptions={{ classNames: { actionButton: 'undo' } }} />
     </main>

@@ -1,7 +1,8 @@
 'use client'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { copy } from '@/lib/copy'
+import { Beside } from '@/components/ui/sheet'
 
 const COLORS = ['#FFC93C', '#FF6F86', '#17A398', '#E0203F', '#FFF7F3', '#FF9A3C']
 const EACH = 2000                               // slow on purpose: quick flashes can make people ill
@@ -19,7 +20,7 @@ export function askToFeel() {
 export function GlowStick({ serverNow, wave, close }: { serverNow: () => number; wave: () => void; close: () => void }) {
   const [step, setStep] = useState(() => Math.floor(serverNow() / EACH))
   const [waves, setWaves] = useState(0)
-  const latest = useRef(wave)
+  const latest = useRef(wave), place = useContext(Beside)
   useEffect(() => { latest.current = wave })
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>
@@ -40,7 +41,7 @@ export function GlowStick({ serverNow, wave, close }: { serverNow: () => number;
   const color = COLORS[step % COLORS.length]
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) close() }}>
-      <Dialog.Portal>
+      <Dialog.Portal container={place}>
         <Dialog.Content className="stick" style={{ background: color }} data-testid="stick" data-color={color} aria-describedby={undefined}>
           <img src="/art/cheer-glow.webp" alt="" />
           <Dialog.Title asChild><h2>{copy.cheer.stickOn}</h2></Dialog.Title>

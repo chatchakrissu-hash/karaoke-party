@@ -1,17 +1,18 @@
 'use client'
-import { useEffect, useState, type FormEvent, type RefObject } from 'react'
+import { useContext, useEffect, useState, type FormEvent, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import { Download, LogOut, Moon, Pencil, Sun, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { copy } from '@/lib/copy'
 import { sings, type Clock, type Room } from '@/lib/useRoom'
-import { Sheet } from '@/components/ui/sheet'
+import { Beside, Sheet } from '@/components/ui/sheet'
 import { Qr } from '@/components/ui/bits'
 import { useInstall } from '@/components/ui/install'
 import { Tile } from '@/components/ui/tile'
 import type { Act, Page } from './Phone'
 import { Remote } from './Remote'
+import { ScreenSheet } from './ScreenSheet'
 
 export function VoteSheet({ name, send, close }: { name: string; send: (n: number) => Promise<void>; close: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -27,11 +28,12 @@ export function VoteSheet({ name, send, close }: { name: string; send: (n: numbe
 export function MoreSheet({ room, me, act, clock, go: open, close, left }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; left: () => void }) {
   const router = useRouter()
   const { resolvedTheme, setTheme } = useTheme()
-  const [step, setStep] = useState<'menu' | 'name' | 'leave' | 'invite' | 'swap'>('menu')
+  const [step, setStep] = useState<'menu' | 'name' | 'leave' | 'invite' | 'swap' | 'own'>('menu')
   const mine = room.members.find((m) => m.id === me)?.name ?? ''
   const [name, setName] = useState(mine)
   const [busy, setBusy] = useState(false)
   const install = useInstall()
+  const beside = useContext(Beside) !== null                    // this phone is the screen already
   const host = room.owner === me, may = host || (room.tv !== null && sings(room.current, me)), dark = resolvedTheme === 'dark'
   const run = async (fn: string, args: Record<string, unknown>, done?: string) => { setBusy(true); const ok = await act(fn, args, done); setBusy(false); if (ok) close(); return ok }
 
@@ -62,10 +64,12 @@ export function MoreSheet({ room, me, act, clock, go: open, close, left }: { roo
       </Sheet>
     )
   }
+  if (step === 'own') return <ScreenSheet room={room} close={close} />
   if (step === 'swap') {
     return (
-      <Sheet title={copy.more.swapAsk} line={copy.more.swapLine(room.code)} onClose={close}>
-        <button className="btn mt-4" disabled={busy} onClick={() => run('release_tv', { p_room: room.id }, copy.more.swapped)}>{copy.more.swapTv}</button>
+      <Sheet title={beside ? copy.own.stopAsk : copy.more.swapAsk} line={beside ? copy.own.stopLine(room.code) : copy.more.swapLine(room.code)} onClose={close}>
+        <button className="btn mt-4" disabled={busy} onClick={() => run('release_tv', { p_room: room.id }, beside ? copy.own.stopped : copy.more.swapped)}>{beside ? copy.own.stop : copy.more.swapTv}</button>
+        {!beside && <button className="btn alt mt-2.5" disabled={busy} onClick={() => setStep('own')}>{copy.own.use}</button>}
         <button className="btn alt mt-2.5" onClick={close}>{copy.lyrics.cancel}</button>
       </Sheet>
     )
@@ -82,7 +86,7 @@ export function MoreSheet({ room, me, act, clock, go: open, close, left }: { roo
   const offer = install.view !== null && install.view !== 'installed'
   return (
     <Sheet title={copy.nav.more} quiet={may} onClose={close}>
-      {may && <Remote room={room} me={me} act={act} clock={clock} go={open} close={close} swap={() => setStep('swap')} />}
+      {may && <Remote room={room} me={me} act={act} clock={clock} go={open} close={close} swap={() => setStep('swap')} own={host && !beside ? () => setStep('own') : undefined} />}
       <div className="tiles">
         <Tile icon={UserPlus} tone="yellow" label={copy.more.invite} note={room.code} span={offer ? 2 : 3} onClick={() => setStep('invite')} />
         {offer && <Tile icon={Download} tone="teal" label={copy.more.app} onClick={install.start} />}

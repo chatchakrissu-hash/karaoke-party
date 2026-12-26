@@ -10,6 +10,7 @@ type YtApi = { Player: new (el: HTMLElement, o: Record<string, unknown>) => YtPl
 type YtWindow = Window & { YT?: YtApi; onYouTubeIframeAPIReady?: () => void }
 
 export const PLAYING = 1
+export const PAUSED = 2
 export const BUFFERING = 3
 
 let api: Promise<YtApi> | null = null

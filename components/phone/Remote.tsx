@@ -1,9 +1,10 @@
 'use client'
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, RotateCw, SkipBack, SkipForward, Tv } from 'lucide-react'
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
+import { Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, RotateCw, SkipBack, SkipForward, Smartphone, Tv } from 'lucide-react'
 import { copy } from '@/lib/copy'
 import { clipTime, singers, type Clock, type Room, type Song } from '@/lib/useRoom'
 import { Thumb } from '@/components/ui/bits'
+import { Beside } from '@/components/ui/sheet'
 import type { Act, Page } from './Phone'
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -54,7 +55,8 @@ function Player({ room, song, run, busy, clock, close }: { room: Room; song: Son
  * The TV's remote control in its own frame. The same one opens from the song at the top and sits first
  * in the "more" menu. Only for those who may use it: the owner always, the singer while singing.
  */
-export function Remote({ room, me, act, clock, go, close, named = true, swap }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; named?: boolean; swap?: () => void }) {
+export function Remote({ room, me, act, clock, go, close, named = true, swap, own }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; named?: boolean; swap?: () => void; own?: () => void }) {
+  const beside = useContext(Beside) !== null
   const [busy, setBusy] = useState(false)
   const song = room.current, waiting = room.queue.length
   const run: Run = async (fn, args) => { setBusy(true); const ok = await act(fn, { p_room: room.id, ...args }); setBusy(false); return ok }
@@ -69,16 +71,19 @@ export function Remote({ room, me, act, clock, go, close, named = true, swap }: 
         <>
           <div className="which"><div><b>{copy.ctl.title}</b><span>{waiting ? copy.ctl.waiting(waiting) : copy.ctl.nothing}</span></div></div>
           {waiting > 0
-            ? room.tv && <button className="btn" disabled={busy} onClick={async () => { if (await run('next_song', { p_after: null })) close() }}><Play className="i" aria-hidden />{copy.tv.start}</button>
+            ? room.tv
+              ? <button className="btn" disabled={busy} onClick={async () => { if (await run('next_song', { p_after: null })) close() }}><Play className="i" aria-hidden />{copy.tv.start}</button>
+              : own && <button className="btn" onClick={own}><Smartphone className="i" aria-hidden />{copy.own.use}</button>
             : <button className="btn" onClick={() => { close(); go('add') }}><Plus className="i" aria-hidden />{copy.nav.add}</button>}
         </>
       )}
       {room.tv && (
         <div className="pills">
           <button disabled={busy} onClick={() => run('set_wide', { p_wide: !room.wide })}>{room.wide ? <Minimize2 className="i" aria-hidden /> : <Maximize2 className="i" aria-hidden />}{room.wide ? copy.ctl.small : copy.ctl.wide}</button>
-          {room.owner === me && swap && <button onClick={swap}><Tv className="i" aria-hidden />{copy.more.swapTv}</button>}
+          {room.owner === me && swap && <button onClick={swap}><Tv className="i" aria-hidden />{beside ? copy.own.stop : copy.more.swapTv}</button>}
         </div>
       )}
+      {!room.tv && !waiting && own && <div className="pills"><button onClick={own}><Smartphone className="i" aria-hidden />{copy.own.use}</button></div>}
     </section>
   )
 }

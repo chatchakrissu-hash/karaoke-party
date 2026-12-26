@@ -1,20 +1,20 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Maximize, Play } from 'lucide-react'
+import { Maximize, Menu, Pause, Play, X } from 'lucide-react'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { nextNewYear, untilText } from '@/lib/newyear'
-import { BUFFERING, Player, PLAYING } from '@/lib/player'
-import { fillScreen, freeScreen, useFilled } from '@/lib/screen'
+import { BUFFERING, PAUSED, Player, PLAYING } from '@/lib/player'
+import { fillScreen, freeScreen, keepScreen, keptScreen, useFilled, useTall, type Kept } from '@/lib/screen'
 import { clipTime, singers, sings, useRoom } from '@/lib/useRoom'
 import { CheerIcon, Mic, Qr, useAwake, useYear } from '@/components/ui/bits'
+import { Beside } from '@/components/ui/sheet'
+import { Phone } from '@/components/phone/Phone'
 import { Chips, Crowd, Wings } from './Crowd'
 import { NewYear } from './NewYear'
 import { Score, scoreTime } from './Score'
 import { useCrowd } from './useCrowd'
-
-export const TV_ROOM = 'karaoke-tv-room'
 
 /** Keeps trying until the network is back: a dropped request must not freeze the show. */
 function insist(run: () => Promise<unknown>, wait: number) {
@@ -24,11 +24,15 @@ function insist(run: () => Promise<unknown>, wait: number) {
   return () => clearTimeout(t)
 }
 
-export function Tv() {
+/**
+ * The room's screen. Usually a machine at the television. When it is the owner's own phone (`own`), the phone's
+ * pages open beside the stage, or under it when held upright, so booking and pausing never stop or cover the clip.
+ */
+export function Tv({ searchOn }: { searchOn: boolean }) {
   const router = useRouter()
   const year = useYear()
   useAwake()
-  const [seat, setSeat] = useState<{ id: string; claim: string } | null>(null)
+  const [seat, setSeat] = useState<Kept | null>(null)
   const [origin, setOrigin] = useState('')
   const [votes, setVotes] = useState<{ song: number; avg: number; n: number } | null>(null)
   const [refused, setRefused] = useState<number | null>(null)
@@ -38,8 +42,8 @@ export function Tv() {
 
   useEffect(() => {
     setOrigin(location.origin)
-    const kept = localStorage.getItem(TV_ROOM)
-    if (kept) setSeat(JSON.parse(kept) as { id: string; claim: string })
+    const kept = keptScreen()
+    if (kept) setSeat(kept)
     else router.replace('/')
   }, [router])
 
@@ -48,16 +52,20 @@ export function Tv() {
     if (event === 'votes') setVotes(p as { song: number; avg: number; n: number }); else cheers(event, p)
   }, [cheers])
 
-  const { room, live, error, clock, serverNow, me } = useRoom('tv', seat?.id ?? null, hear)
+  const { room, live, error, refresh, clock, serverNow, me } = useRoom('tv', seat?.id ?? null, hear)
   const id = room?.id, scene = room?.scene, song = room?.current ?? null, songId = song?.id ?? null
   const party = left < 10_000 && left > -14_000
   const judges = room && song ? room.members.filter((m) => !sings(song, m.id)).length : 0
   useEffect(() => { forget() }, [forget, room?.v])   // the fresh state already counts the garlands
   useEffect(() => { follow(songId, judges) }, [follow, songId, judges])
 
-  const quit = useCallback(() => { localStorage.removeItem(TV_ROOM); freeScreen(); router.replace('/') }, [router])
+  const own = seat?.code
+  const quit = useCallback((to = '/') => { keepScreen(null); freeScreen(); router.replace(to) }, [router])
   const replaced = Boolean(me && room && room.tv !== me)
-  useEffect(() => { if (scene === 'closed' || replaced || error?.code === 'NOT_IN_ROOM') quit() }, [scene, replaced, error, quit])
+  useEffect(() => {
+    if (scene === 'closed' || error?.code === 'NOT_IN_ROOM') quit()
+    else if (replaced) quit(own && `/r/${own}`)                             // only a phone again, still in the room
+  }, [scene, replaced, error, own, quit])
 
   // ── the player ──
   const host = useRef<HTMLDivElement>(null)
@@ -65,19 +73,19 @@ export function Tv() {
   // ── full screen, or the clip beside the queue. The room remembers it, so the owner's phone can change it too ──
   const [wide, setWide] = useState(true)
   useEffect(() => { if (room) setWide(room.wide) }, [room?.wide, id])      // eslint-disable-line react-hooks/exhaustive-deps
-  const now = useRef({ id, songId, scene, paused: room?.paused ?? false, party, wide })
-  useEffect(() => { now.current = { id, songId, scene, paused: room?.paused ?? false, party, wide } })
+  const now = useRef({ id, songId, scene, paused: room?.paused ?? false, party, wide, own })
+  useEffect(() => { now.current = { id, songId, scene, paused: room?.paused ?? false, party, wide, own } })
   const resize = useCallback((to: boolean) => {
     setWide(to)                                                            // at once; the room hears about it a moment later
     void call('tv', 'set_wide', { p_room: now.current.id, p_wide: to }).catch(() => {})
   }, [])
   useEffect(() => {
     const smaller = () => { if (now.current.scene === 'sing' && now.current.wide) resize(false) }
-    const left = () => { if (!document.fullscreenElement) smaller() }      // Esc, or the browser's own way out
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') smaller() }
+    const left = () => { if (!document.fullscreenElement && !own) smaller() }      // Esc, or the browser's own way out. A phone leaves it to be held upright
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) smaller() }      // prevented: it closed a sheet
     document.addEventListener('fullscreenchange', left); window.addEventListener('keydown', key)
     return () => { document.removeEventListener('fullscreenchange', left); window.removeEventListener('keydown', key) }
-  }, [resize])
+  }, [resize, own])
 
   const report = useCallback(() => {
     const n = now.current, p = player.current
@@ -92,7 +100,7 @@ export function Tv() {
       // ask for a pause, so play on and change the size instead.
       halted: () => {
         const n = now.current, p = player.current
-        if (!p || p.time > p.length - 1.5) return                           // the end of the clip also counts as a pause for a moment
+        if (!p || document.hidden || p.time > p.length - 1.5) return        // the end of the clip also counts as a pause for a moment
         if (n.scene !== 'sing' || n.paused || n.party || !host.current?.contains(document.activeElement)) return
         (document.activeElement as HTMLElement).blur(); window.focus()      // so the next press, and the Esc key, are heard as well
         p.play()
@@ -105,6 +113,13 @@ export function Tv() {
     player.current = p
     return () => { p.destroy(); player.current = null }
   }, [report, resize, seat])
+
+  // A phone stops the clip when another app comes to the front. Back here, it goes on.
+  useEffect(() => {
+    const back = () => { const n = now.current, p = player.current; if (!document.hidden && n.scene === 'sing' && !n.paused && !n.party && p?.state === PAUSED) p.play() }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
 
   const at = useRef(0)
   useEffect(() => { at.current = room?.pos ?? 0 }, [room?.pos])
@@ -155,24 +170,30 @@ export function Tv() {
       const drift = running && Math.abs(p.time - clipTime(clock.current)) > 1.2
       if (running && (since > 15_000 || (drift && since > 2000))) { sent = Date.now(); report() }
       idle = running || p.state === BUFFERING ? 0 : idle + 1
-      if (idle === 12) setTap(true)                    // six seconds of nothing: the browser wants a click first
+      if (idle === (n.own ? 6 : 12)) setTap(true)      // seconds of nothing: the browser wants a click first. An iPhone always does, for the first song
     }, 500)
     return () => clearInterval(t)
   }, [clock, report, serverNow])
 
-  const filled = useFilled()
+  // ── the owner's phone as the screen: its own pages, on demand ──
+  const filled = useFilled(), tall = useTall()
+  const [menu, setMenu] = useState(false)
+  const [place, setPlace] = useState<HTMLElement | null>(null)
+  const [shut, setShut] = useState<number | null>(null)                    // the song whose score the owner chose not to give
+  const judge = scene === 'score' && Boolean(room?.owner && song && !sings(song, room.owner)) && shut !== songId
+  const split = Boolean(own) && (tall || menu || judge)
   if (!seat) return <main className="stagepage" />
   const code = room?.code ?? ''
-  const start = () => { fillScreen(); if (id) insist(() => call('tv', 'next_song', { p_room: id, p_after: null }), 0) }
+  const start = () => { if (!own) fillScreen(); if (id) insist(() => call('tv', 'next_song', { p_room: id, p_after: null }), 0) }
   const joinQr = <Qr text={`${origin}/r/${code}`} label={copy.tv.scan} />
   const joinPanel = <div className="panel scan">{joinQr}<div>{copy.tv.scanShort}<b>{code}</b></div></div>
   const lost = offline || (error?.code === 'OFFLINE' && !live)
   const blocked = refused !== null && refused === songId
-  const full = scene === 'sing' && wide && !paused && !tap && !blocked        // singing: the clip is the whole screen. Anything else to read or press brings the stage back
+  const full = scene === 'sing' && wide && !paused && (!tap || own) && !blocked        // singing: the clip is the whole screen. Anything else to read or press brings the stage back
   const garlands = (song?.malai ?? 0) + malai
 
   return (
-    <main className="stagepage">
+    <div className={`stagepage ${own ? 'own' : ''}`} role={split ? undefined : 'main'}>
       <div className={`tv ${scene === 'sing' ? '' : 'curtain'} ${full ? 'full' : ''} ${full && (cheering || lost) ? 'cheering' : ''} ${fever ? 'fever' : ''}`} data-scene={scene ?? 'loading'} data-live={live}>
         {scene === 'claim' && (
           <div className="scene lobby">
@@ -219,8 +240,8 @@ export function Tv() {
                 <div><h1 data-testid="singer">{singers(song)}</h1><p>{song.title} · {song.artist}</p><div className="bar"><i ref={bar} /></div></div>
                 {garlands > 0 && <div className="mal" data-testid="malai"><CheerIcon kind="malai" /><span>{garlands}</span></div>}
                 <div className="cheers" data-testid="cheers">
-                  {tap && <button className="start" onClick={() => { fillScreen(); player.current?.play() }}><Play className="i" aria-hidden />{copy.tv.tap}</button>}
-                  {!tap && <Chips shouts={shouts} fever={fever} />}
+                  {tap && !own && <button className="start" onClick={() => { fillScreen(); player.current?.play() }}><Play className="i" aria-hidden />{copy.tv.tap}</button>}
+                  {(!tap || own) && <Chips shouts={shouts} fever={fever} />}
                 </div>
               </div>
             </>
@@ -231,10 +252,20 @@ export function Tv() {
 
         {song && scene === 'score' && <Score key={`${songId}-${judging}`} song={song} malai={song.malai} judges={judges} votes={heard} time={judging} fan={biggest()}>{joinPanel}</Score>}
 
-        {!full && scene && (!filled || !wide) && <button className="fullbtn" aria-label={copy.tv.full} title={copy.tv.full} onClick={() => { fillScreen(); if (!wide) resize(true) }}><Maximize aria-hidden /></button>}
+        {!full && scene && (!wide || (!filled && (!own || tall))) && <button className="fullbtn" aria-label={copy.tv.full} title={copy.tv.full} onClick={() => { fillScreen(Boolean(own)); if (!wide) resize(true) }}><Maximize aria-hidden /></button>}
         {party && <NewYear left={left} year={year} />}
         {lost && !full && <p className="offline" role="status">{copy.tv.offline}</p>}
       </div>
-    </main>
+      {/* Android plays from this key too; an iPhone obeys only a tap on the clip itself, which is what the words say */}
+      {own && tap && scene === 'sing' && <button className="tapclip" onClick={() => player.current?.play()}><Play className="i" aria-hidden />{copy.own.tap}</button>}
+      {own && split && <div className="beside" ref={setPlace}>{place && <Beside value={place}><Phone code={own} searchOn={searchOn} first={tall ? undefined : 'add'} /></Beside>}</div>}
+      {own && (
+        <div className="rail" role="group" aria-label={copy.own.keys}>
+          <button aria-expanded={split} onClick={() => { setMenu(!split); setShut(split ? songId : null) }}>{split ? <X className="i" aria-hidden /> : <Menu className="i" aria-hidden />}{split ? copy.own.hide : copy.own.menu}</button>
+          {scene === 'sing' && <button onClick={() => { call('tv', 'control', { p_room: id, p_song: songId, p_action: room?.paused ? 'play' : 'pause' }).catch(refresh) }}>{room?.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}{room?.paused ? copy.ctl.play : copy.ctl.pause}</button>}
+          {!filled && <button onClick={() => fillScreen(true)}><Maximize className="i" aria-hidden />{copy.tv.full}</button>}
+        </div>
+      )}
+    </div>
   )
 }

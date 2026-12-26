@@ -6,13 +6,12 @@ import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { problem } from '@/lib/problems'
 import { looksRight, type Scan } from '@/lib/scan'
-import { fillScreen, freeScreen } from '@/lib/screen'
+import { fillScreen, freeScreen, keepScreen, keptScreen } from '@/lib/screen'
 import type { Room } from '@/lib/useRoom'
 import { Mic, useField, useYear } from '@/components/ui/bits'
 import { InstallCard } from '@/components/ui/install'
 import { MyRooms } from '@/components/phone/MyRooms'
 import { ScanSheet } from '@/components/phone/ScanSheet'
-import { TV_ROOM } from '@/components/tv/Tv'
 
 const tidy = (c: string) => c.trim().toUpperCase()
 
@@ -62,10 +61,10 @@ export function CodeForm({ error: given = '' }: { error?: string }) {
 function useKeptScreen() {
   const [code, setCode] = useState<string | null>(null)
   useEffect(() => {
-    const kept = localStorage.getItem(TV_ROOM)
+    const kept = keptScreen()
     if (!kept) return
-    const forget = () => { if (localStorage.getItem(TV_ROOM) === kept) localStorage.removeItem(TV_ROOM); setCode(null) }   // unless a new room took its place meanwhile
-    call<Room>('tv', 'room_state', { p_room: (JSON.parse(kept) as { id: string }).id })
+    const forget = () => { if (keptScreen()?.id === kept.id) keepScreen(null); setCode(null) }   // unless a new room took its place meanwhile
+    call<Room>('tv', 'room_state', { p_room: kept.id })
       .then((r) => { if (r.scene === 'closed') forget(); else setCode(r.scene === 'claim' ? '' : r.code) })
       .catch((e: unknown) => { if (problem(e).code === 'NOT_IN_ROOM') forget(); else setCode('') })     // cannot ask now: the TV page itself retries
   }, [])
@@ -85,7 +84,7 @@ export function Home() {
     setBusy(how); setError('')
     fillScreen()                                          // allowed only while the click is fresh, so before asking the database
     try {
-      localStorage.setItem(TV_ROOM, JSON.stringify(await room()))
+      keepScreen(await room())
       router.push('/tv')                                  // same page load, so the click still counts and the clip may play with sound
     } catch (e) { freeScreen(); setError(problem(e).message); setBusy('') }
   }

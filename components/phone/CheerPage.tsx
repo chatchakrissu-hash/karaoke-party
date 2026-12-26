@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { copy, type Cheer } from '@/lib/copy'
 import { singers, type Room } from '@/lib/useRoom'
 import { CheerIcon } from '@/components/ui/bits'
@@ -17,9 +17,11 @@ export function CheerPage({ room, act, serverNow }: { room: Room; act: Act; serv
   const [busy, setBusy] = useState(false)
   const [stick, setStick] = useState(false)
   const [sent, setSent] = useState(0)
+  const air = useRef<HTMLDivElement>(null)                       // the whole screen, or only the column beside the clip
 
   const press = (kind: Cheer) => (e: MouseEvent<HTMLButtonElement>) => {
-    const b = e.currentTarget.getBoundingClientRect(), f: Fly = { key: Math.random(), kind, x: b.left + b.width / 2 + (Math.random() - 0.5) * 40, y: b.top + 10, r: (Math.random() - 0.5) * 60 }
+    const b = e.currentTarget.getBoundingClientRect(), o = air.current?.getBoundingClientRect() ?? { left: 0, top: 0 }
+    const f: Fly = { key: Math.random(), kind, x: b.left - o.left + b.width / 2 + (Math.random() - 0.5) * 40, y: b.top - o.top + 10, r: (Math.random() - 0.5) * 60 }
     navigator.vibrate?.(15)
     setFlying((l) => [...l.slice(-15), f]); setTimeout(() => setFlying((l) => l.filter((x) => x !== f)), 900)
     tap(kind)
@@ -54,7 +56,7 @@ export function CheerPage({ room, act, serverNow }: { room: Room; act: Act; serv
       <h2>{copy.cheer.stick}</h2>
       <div className="row stickrow"><CheerIcon kind="glow" /><p className="g sub">{copy.cheer.stickLine}</p><button className="sm" onClick={() => { askToFeel(); setStick(true) }}>{copy.cheer.stickOpen}</button></div>
 
-      <div className="flies" aria-hidden>{flying.map((f) => <span key={f.key} style={{ left: f.x, top: f.y, '--r': `${f.r}deg` } as React.CSSProperties}><CheerIcon kind={f.kind} /></span>)}</div>
+      <div className="flies" ref={air} aria-hidden>{flying.map((f) => <span key={f.key} style={{ left: f.x, top: f.y, '--r': `${f.r}deg` } as React.CSSProperties}><CheerIcon kind={f.kind} /></span>)}</div>
       {stick && <GlowStick serverNow={serverNow} wave={wave} close={() => setStick(false)} />}
     </div>
   )
