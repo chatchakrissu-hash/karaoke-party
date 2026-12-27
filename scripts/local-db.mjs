@@ -1,4 +1,5 @@
-// A throwaway Postgres in memory that runs the real migration file.
+// A Postgres inside this process that runs the real migration files. In memory for the tests and `npm run local`;
+// in a folder for the Windows program, where rooms outlive a restart.
 // Only the parts Supabase itself provides (roles, auth.uid, realtime.send) are stood in for.
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
@@ -17,15 +18,23 @@ const SUPABASE_PARTS = `
   create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
   create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql security definer as
     $$ insert into realtime.messages (topic, extension, event, payload, private) values (topic, 'broadcast', event, payload, private) $$;
+  create schema local; create table local.applied (name text primary key);
 `
 
-export async function openDb({ migrate = true } = {}) {
-  const db = await PGlite.create()
-  await db.exec(SUPABASE_PARTS)
-  if (!migrate) return db
-  const dir = new URL('../../supabase/migrations/', import.meta.url)
-  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'))
-  return db
+/** `dir` keeps the database in that folder; a newer version of the app adds only the migrations it does not have yet. */
+export async function openDb({ migrate = true, dir } = {}) {
+  const db = await PGlite.create(dir)
+  try {
+    const { rows: [{ old }] } = await db.query(`select to_regclass('local.applied') is not null as old`)
+    if (!old) await db.transaction((tx) => tx.exec(SUPABASE_PARTS))
+    if (!migrate) return db
+    const done = new Set((await db.query('select name from local.applied')).rows.map((r) => r.name))
+    const from = new URL('../supabase/migrations/', import.meta.url)
+    for (const f of readdirSync(from).filter((f) => f.endsWith('.sql') && !done.has(f)).sort()) {
+      await db.transaction(async (tx) => { await tx.exec(readFileSync(new URL(f, from), 'utf8')); await tx.query('insert into local.applied values ($1)', [f]) })
+    }
+    return db
+  } catch (e) { await db.close().catch(() => {}); throw e }
 }
 
 /** Run one statement as a signed-in visitor, exactly as the API would. `uid` null = not signed in. */
@@ -37,9 +46,10 @@ export function as(db, uid, sql, params = [], role = uid ? 'authenticated' : 'an
   })
 }
 
-/** Call a public function by name with named arguments. */
+/** Call a public function by name with named arguments. The names become part of the statement, so they may only be names. */
 export async function rpc(db, uid, fn, args = {}, role) {
   const keys = Object.keys(args)
+  if (![fn, ...keys].every((k) => /^[a-z][a-z0-9_]{0,60}$/.test(k))) throw Object.assign(new Error('no such function'), { code: 'PGRST202' })
   const list = keys.map((k, i) => `${k} => $${i + 1}`).join(', ')
   const rows = await as(db, uid, `select public.${fn}(${list}) as out`, keys.map((k) => (args[k] !== null && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])), role)
   return rows[0]?.out ?? null

@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlignLeft, Ellipsis, Heart, ListMusic, MonitorOff, MonitorPlay, PartyPopper, Plus, SlidersHorizontal, Smartphone, Star, Volume2, VolumeX } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
+import { inProgram } from '@/lib/address'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { problem } from '@/lib/problems'
@@ -133,7 +134,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
         <div className="bar"><i ref={bar} /></div>
       </div>
       {!room.tv && room.owner !== uid && <div className="turn" role="status">{copy.now.noTvFriend}</div>}
-      {!room.tv && room.owner === uid && <div className="turn pick1"><p role="status">{copy.now.noTvOwner(location.host, room.code)}</p><button onClick={() => setOwn(true)}><Smartphone className="i" aria-hidden />{copy.own.use}</button></div>}
+      {!room.tv && room.owner === uid && <div className="turn pick1"><p role="status">{inProgram ? copy.now.noTvProgram(room.code) : copy.now.noTvOwner(location.host, room.code)}</p><button onClick={() => setOwn(true)}><Smartphone className="i" aria-hidden />{copy.own.use}</button></div>}
       {screenHere && <button className="turn" onClick={() => { fillScreen(true); router.push('/tv') }}>{copy.own.back}<Smartphone className="i" aria-hidden /></button>}
       {counting(room) && !beside && (room.owner === uid ? <button className="turn" onClick={() => setCount(true)}>{copy.count.held}<PartyPopper className="i" aria-hidden /></button> : <div className="turn" role="status">{copy.count.held}</div>)}
       {vote && <button className="turn" onClick={() => { setMore(false); setLater(null) }}>{copy.vote.again(singers(song))}<Star className="i" aria-hidden /></button>}

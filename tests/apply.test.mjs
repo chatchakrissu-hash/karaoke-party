@@ -7,7 +7,7 @@ import { cpSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } fr
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { openDb } from './support/db.mjs'
+import { openDb } from '../scripts/local-db.mjs'
 
 const REF = 'abcdefghijklmnopqrst', TOKEN = 'sbp_test_only_not_a_real_token'
 const repo = path.join(import.meta.dirname, '..')

@@ -35,8 +35,9 @@ export function CheerIcon({ kind, className = 'i' }: { kind: Cheer; className?: 
   return <img src={cheerArt(kind)} alt="" draggable={false} className={`${className} object-contain`} />
 }
 
-/** A QR code drawn as one shape, so it stays sharp on a television. */
+/** A QR code drawn as one shape, so it stays sharp on a television. An empty frame until there is something to put in it. */
 export function Qr({ text, label }: { text: string; label: string }) {
+  if (!text) return <div className="qr"><svg viewBox="0 0 33 33" aria-hidden /></div>
   const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules
   let d = ''
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (data[y * size + x]) d += `M${x} ${y}h1v1h-1z`

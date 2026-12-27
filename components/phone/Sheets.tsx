@@ -1,9 +1,11 @@
 'use client'
-import { useContext, useEffect, useState, type FormEvent, type RefObject } from 'react'
+import { useContext, useEffect, useState, type FormEvent, type MouseEvent, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import { Download, LogOut, Moon, PartyPopper, Pencil, Sun, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
+import { inProgram, useAddress } from '@/lib/address'
+import { copyText } from '@/lib/clip'
 import { copy } from '@/lib/copy'
 import { sings, type Clock, type Room } from '@/lib/useRoom'
 import { Beside, Sheet } from '@/components/ui/sheet'
@@ -33,7 +35,7 @@ export function MoreSheet({ room, me, act, clock, serverNow, go: open, close, le
   const mine = room.members.find((m) => m.id === me)?.name ?? ''
   const [name, setName] = useState(mine)
   const [busy, setBusy] = useState(false)
-  const install = useInstall()
+  const install = useInstall(), { address } = useAddress()
   const beside = useContext(Beside)                             // this phone is the screen already
   const host = room.owner === me, may = host || (room.tv !== null && sings(room.current, me)), dark = resolvedTheme === 'dark'
   const run = async (fn: string, args: Record<string, unknown>, done?: string) => { setBusy(true); const ok = await act(fn, args, done); setBusy(false); if (ok) close(); return ok }
@@ -52,16 +54,18 @@ export function MoreSheet({ room, me, act, clock, serverNow, go: open, close, le
     )
   }
   if (step === 'invite') {
-    const link = `${location.origin}/r/${room.code}`
-    const send = async () => {
+    const link = address && `${address}/r/${room.code}`
+    const send = async (e: MouseEvent<HTMLButtonElement>) => {
+      const near = e.currentTarget
       if (navigator.share) { try { await navigator.share({ title: copy.app, text: copy.more.shareText(room.code), url: link }) } catch { /* closed without sending */ } return }
-      await navigator.clipboard.writeText(link); toast(copy.more.copied); close()
+      if (await copyText(link, near)) { toast(copy.more.copied); close() } else toast(copy.more.copyBy)
     }
     return (
       <Sheet title={copy.more.invite} line={copy.more.inviteLine} onClose={close}>
         <Qr text={link} label={copy.more.invite} />
         <p className="bigcode">{room.code}</p>
-        <button className="btn" onClick={send}>{copy.more.share}</button>
+        {inProgram && <p className="sub mb-3 select-text break-all text-center">{link}</p>}
+        <button className="btn" disabled={!link} onClick={send}>{copy.more.share}</button>
       </Sheet>
     )
   }

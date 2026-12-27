@@ -36,7 +36,7 @@ async function becomeScreen(owner: Page) {
 
 test('P3-OWN-01 the owner\'s phone is the screen: held upright, the clip is on top and the phone\'s pages stay under it', async ({ browser }) => {
   const { owner, fon, code } = await noTv(browser)
-  await expect(owner.getByText(/ยังไม่มีจอทีวี เปิด .* แล้วใส่รหัส/)).toBeVisible()
+  await expect(owner.getByText(/ยังไม่มีจอทีวี เปิด.* แล้วใส่รหัส/)).toBeVisible()
   await expect(fon.getByRole('button', { name: 'ใช้มือถือนี้เป็นจอ' })).toHaveCount(0)              // the owner's choice, not a friend's
   await shot(owner, 'own-0-offer')
   await owner.getByRole('button', { name: 'ใช้มือถือนี้เป็นจอ' }).click()

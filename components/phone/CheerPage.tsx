@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEve
 import { copy, type Cheer } from '@/lib/copy'
 import { singers, type Room } from '@/lib/useRoom'
 import { CheerIcon } from '@/components/ui/bits'
-import { askToFeel, GlowStick } from './GlowStick'
+import { askToFeel, feels, GlowStick } from './GlowStick'
 import type { Act } from './Phone'
 import { useTaps } from './useTaps'
 
@@ -56,7 +56,7 @@ export function CheerPage({ room, act, serverNow, full }: { room: Room; act: Act
       </form>
 
       <h2>{copy.cheer.stick}</h2>
-      <div className="row stickrow"><CheerIcon kind="glow" /><p className="g sub">{copy.cheer.stickLine}</p><button className="sm" onClick={() => { askToFeel(); setStick(true) }}>{copy.cheer.stickOpen}</button></div>
+      <div className="row stickrow"><CheerIcon kind="glow" /><p className="g sub">{feels() ? copy.cheer.stickLine : copy.cheer.stickLineTap}</p><button className="sm" onClick={() => { askToFeel(); setStick(true) }}>{copy.cheer.stickOpen}</button></div>
 
       <div className="flies" ref={air} aria-hidden>{flying.map((f) => <span key={f.key} style={{ left: f.x, top: f.y, '--r': `${f.r}deg` } as React.CSSProperties}><CheerIcon kind={f.kind} /></span>)}</div>
       {stick && <GlowStick serverNow={serverNow} wave={wave} close={() => setStick(false)} />}

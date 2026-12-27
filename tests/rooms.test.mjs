@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { openDb, rpc, as, mayListen } from './support/db.mjs'
+import { openDb, rpc, as, mayListen } from '../scripts/local-db.mjs'
 
 let db
 before(async () => {

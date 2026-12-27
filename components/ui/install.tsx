@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { inProgram } from '@/lib/address'
 import { copy } from '@/lib/copy'
 import { installView, type View } from '@/lib/install'
 import { Sheet } from './sheet'
@@ -22,9 +23,9 @@ const look = (): View => installView({
   touchMac: navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1,
 })
 
-/** null until the page knows where it is running. */
+/** null until the page knows where it is running. Always null in the Windows program: its address does not outlive the party, so an icon for it would soon lead nowhere. */
 export function useInstall() {
-  const view = useSyncExternalStore<View | null>(watch, look, () => null)
+  const view = useSyncExternalStore<View | null>(watch, inProgram ? () => null : look, () => null)
   const [asking, setAsking] = useState(false)
   const start = async () => {
     const o = offer
@@ -62,6 +63,6 @@ export function InstallCard() {
 
 /** Lives in the layout: every page of the site keeps the app installable. */
 export function ServiceWorker() {
-  useEffect(() => { navigator.serviceWorker?.register('/sw.js').catch((e: unknown) => console.warn('[karaoke] service worker', e)) }, [])
+  useEffect(() => { if (!inProgram) navigator.serviceWorker?.register('/sw.js').catch((e: unknown) => console.warn('[karaoke] service worker', e)) }, [])
   return null
 }

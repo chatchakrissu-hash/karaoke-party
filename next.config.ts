@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next'
 
 const config: NextConfig = {
+  output: process.env.KARAOKE_PROGRAM ? 'standalone' : undefined,         // the Windows program: windows/build.mjs
   allowedDevOrigins: ['localhost', '127.0.0.1', '*.localhost'],
   poweredByHeader: false,
   devIndicators: false,                                   // its floating button sits on top of the phone's first tab

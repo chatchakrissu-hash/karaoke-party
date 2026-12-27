@@ -9,6 +9,7 @@ import { looksRight, type Scan } from '@/lib/scan'
 import { fillScreen, freeScreen, keepScreen, keptScreen } from '@/lib/screen'
 import type { Room } from '@/lib/useRoom'
 import { Mic, useField, useYear } from '@/components/ui/bits'
+import { Credit } from '@/components/ui/credit'
 import { InstallCard } from '@/components/ui/install'
 import { MyRooms } from '@/components/phone/MyRooms'
 import { ScanSheet } from '@/components/phone/ScanSheet'
@@ -107,6 +108,7 @@ export function Home() {
               <TvCodeForm busy={Boolean(busy)} open={attach} />
               <p role="alert">{error}</p>
             </div>
+            <Credit />
           </div>
         </div>
       </main>
@@ -120,6 +122,7 @@ export function Home() {
           <button className="btn alt" onClick={() => router.push('/new' + location.search)} disabled={!ready}>{copy.home.create}</button>
           <p className="sub mt-2.5">{copy.home.createLine}</p>
           <InstallCard />
+          <Credit />
         </div>
       </main>
     </>

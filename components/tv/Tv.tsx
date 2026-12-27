@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Maximize, Menu, PartyPopper, Pause, Play, X } from 'lucide-react'
+import { inProgram, useAddress } from '@/lib/address'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { A_YEAR_AWAY, countingTo, GREETING, LAST_MINUTE, untilText } from '@/lib/newyear'
@@ -9,6 +10,7 @@ import { BUFFERING, PAUSED, Player, PLAYING } from '@/lib/player'
 import { fillScreen, freeScreen, keepScreen, keptScreen, useFilled, useTall, type Kept } from '@/lib/screen'
 import { clipTime, singers, sings, useRoom } from '@/lib/useRoom'
 import { CheerIcon, Mic, Qr, useAwake, useYear } from '@/components/ui/bits'
+import { Credit } from '@/components/ui/credit'
 import { Beside } from '@/components/ui/sheet'
 import { Phone } from '@/components/phone/Phone'
 import { Chips, Crowd, Wings } from './Crowd'
@@ -34,7 +36,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   const year = useYear()
   useAwake()
   const [seat, setSeat] = useState<Kept | null>(null)
-  const [origin, setOrigin] = useState('')
+  const { address, online } = useAddress()
   const [votes, setVotes] = useState<{ song: number; avg: number; n: number } | null>(null)
   const [refused, setRefused] = useState<number | null>(null)
   const [tap, setTap] = useState(false)
@@ -43,7 +45,6 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   const [last, setLast] = useState(false)                                   // the last minute of the year, and the greeting after it
 
   useEffect(() => {
-    setOrigin(location.origin)
     const kept = keptScreen()
     if (kept) setSeat(kept)
     else router.replace('/')
@@ -198,7 +199,8 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   if (!seat) return <main className="stagepage" />
   const code = room?.code ?? ''
   const start = () => { if (!own) fillScreen(); if (id) insist(() => call('tv', 'next_song', { p_room: id, p_after: null }), 0) }
-  const joinQr = <Qr text={`${origin}/r/${code}`} label={copy.tv.scan} />
+  const joinQr = <Qr text={address && `${address}/r/${code}`} label={copy.tv.scan} />
+  const wifi = inProgram && address && !online ? <small className="wifi">{copy.tv.sameWifi}</small> : null
   const joinPanel = <div className="panel scan">{joinQr}<div>{copy.tv.scanShort}<b>{code}</b></div></div>
   const lost = offline || (error?.code === 'OFFLINE' && !live)
   const blocked = refused !== null && refused === songId
@@ -213,8 +215,8 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
             <Mic className="art" />
             <div className="txt">
               <h1>{copy.tv.claimTitle[0]}<br />{copy.tv.claimTitle[1]}</h1><p>{copy.tv.claimLine}</p>
-              <div className="join"><Qr text={`${origin}/claim#${seat.claim}`} label={copy.tv.claimLine} />
-                <div className="code">{copy.tv.claimOnce}<br /><button className="start ghost" onClick={() => insist(async () => { await call('tv', 'close_room', { p_room: seat.id }); quit() }, 0)}>{copy.tv.cancel}</button></div></div>
+              <div className="join"><Qr text={address && `${address}/claim#${seat.claim}`} label={copy.tv.claimLine} />
+                <div className="code">{copy.tv.claimOnce}{wifi}<br /><button className="start ghost" onClick={() => insist(async () => { await call('tv', 'close_room', { p_room: seat.id }); quit() }, 0)}>{copy.tv.cancel}</button></div></div>
             </div>
           </div>
         )}
@@ -225,11 +227,12 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
             <div className="txt">
               <h1>{copy.home.title[0]}<br />{copy.home.title[1]} {year}</h1><p>{copy.tv.waiting(room.queue.length)}</p>
               <div className="join">{joinQr}
-                <div className="code">{copy.tv.scan}<b data-testid="code">{code}</b>
+                <div className="code">{copy.tv.scan}<b data-testid="code">{code}</b>{wifi}
                   <div className="go">{room.queue.length > 0 && <button className="start" onClick={start}><Play className="i" aria-hidden />{listen ? copy.tv.startListen : copy.tv.start}</button>}
                   {!own && <button className="start ghost" onClick={() => void count(true, false).catch(refresh)}><PartyPopper aria-hidden />{copy.count.open}</button>}</div></div></div>
             </div>
             <p className="here">{copy.tv.here(room.members.map((m) => m.name))}</p>
+            {!own && <Credit />}
           </div>
         )}
 

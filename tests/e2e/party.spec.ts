@@ -38,14 +38,14 @@ test('P2-ROOM-13 14 a room made on the phone, opened on the TV with the code, th
   const owner = await phonePage(browser, '/')
   await owner.getByRole('button', { name: 'สร้างห้อง', exact: true }).click()
   await enter(owner, 'โอ๋', 'เปิดห้อง')
-  await expect(owner.getByText(/ยังไม่มีจอทีวี เปิด .* แล้วใส่รหัส [A-Z2-9]{6}/)).toBeVisible()
+  await expect(owner.getByText(/ยังไม่มีจอทีวี เปิด.* แล้วใส่รหัส [A-Z2-9]{6}/)).toBeVisible()
   const code = new URL(owner.url()).pathname.slice(3)
   const fon = await phonePage(browser, `/r/${code}`)
   await enter(fon, 'ฝน', 'เข้าห้อง')
   await expect(fon.getByText('รอเจ้าของห้องเปิดจอทีวี')).toBeVisible()
   await book(fon, 'แพ้ทาง')                                                          // booking does not wait for a TV
   await tab(owner, 'เพิ่มเติม'); await owner.getByRole('button', { name: 'ชวนเพื่อนเข้าห้อง' }).click()
-  await expect(owner.getByRole('dialog').getByText(code)).toBeVisible()
+  await expect(owner.getByRole('dialog').getByText(code, { exact: true })).toBeVisible()
   if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/invite.png` })
   await owner.keyboard.press('Escape')
 

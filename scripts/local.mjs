@@ -9,7 +9,7 @@ const bin = path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next')
 const built = process.argv.includes('--built')
 
 const backend = await startBackend()
-const options = { cwd: root, stdio: 'inherit', env: { ...process.env, ...localEnv(backend.url) } }
+const options = { cwd: root, stdio: 'inherit', env: { ...process.env, ...localEnv(backend) } }
 if (built && spawnSync(process.execPath, [bin, 'build'], options).status !== 0) process.exit(1)
 const next = spawn(process.execPath, [bin, built ? 'start' : 'dev', '-p', '4800'], options)
 next.on('exit', (code) => { void backend.close(); process.exit(code ?? 0) })

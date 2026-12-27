@@ -1,8 +1,9 @@
 'use client'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { inProgram } from './address'
 import { problem } from './problems'
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+const url = inProgram ? (typeof location === 'undefined' ? '' : location.origin) : process.env.NEXT_PUBLIC_SUPABASE_URL
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 
 /** The TV and a phone are different visitors even inside one browser, so each keeps its own session. */

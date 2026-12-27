@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const song = body?.kind === 'song', kept = song ? `music|${q}` : q            // the two answers are remembered apart
   if (!/^[0-9a-f-]{36}$/.test(room) || q.length < 2) return no('SEARCH_FAILED', 400)
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
+  const url = process.env.KARAOKE_BACKEND ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''      // the first one: the Windows program, whose database is in the same process
   const options = { auth: { persistSession: false, autoRefreshToken: false } }
   const visitor = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', { ...options, global: { headers: { Authorization: `Bearer ${token}` } } })
   const { data, error } = await visitor.rpc('begin_search', { p_room: room, p_q: kept })
