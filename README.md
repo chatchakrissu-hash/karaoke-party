@@ -12,9 +12,14 @@
 
 ## หน้าจอจริง
 
-| จองเพลง | ดูคลิปกับเนื้อร้อง | เชียร์ | ให้คะแนน |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/images/phone-book.webp" width="200" alt="หน้าจองเพลงบนมือถือ มีช่องค้นหาและรายการเพลง"> | <img src="docs/images/phone-clip.webp" width="200" alt="มือถือเล่นคลิปเดียวกับทีวี มีเนื้อร้องไล่สีอยู่ใต้คลิป"> | <img src="docs/images/phone-cheer.webp" width="200" alt="หน้าเชียร์บนมือถือ มีปุ่มเชียร์ 13 แบบและช่องส่งข้อความ"> | <img src="docs/images/phone-score.webp" width="200" alt="หน้าให้คะแนนบนมือถือหลังเพลงจบ"> |
+**มือถือ:** จองเพลง ดูคลิปกับเนื้อร้อง เชียร์ และให้คะแนน
+
+<p align="center">
+<img src="docs/images/phone-book.webp" width="156" alt="หน้าจองเพลงบนมือถือ มีช่องค้นหาและรายการเพลง">
+<img src="docs/images/phone-clip.webp" width="156" alt="มือถือเล่นคลิปเดียวกับทีวี มีเนื้อร้องไล่สีอยู่ใต้คลิป">
+<img src="docs/images/phone-cheer.webp" width="156" alt="หน้าเชียร์บนมือถือ มีปุ่มเชียร์ 13 แบบและช่องส่งข้อความ">
+<img src="docs/images/phone-score.webp" width="156" alt="หน้าให้คะแนนบนมือถือหลังเพลงจบ">
+</p>
 
 **ทีวีตอนเพื่อนเชียร์**
 
