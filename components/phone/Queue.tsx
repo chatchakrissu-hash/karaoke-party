@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { ListOrdered, Play, Shuffle } from 'lucide-react'
+import { Headphones, ListOrdered, MicVocal, Play, Shuffle } from 'lucide-react'
 import { toast } from 'sonner'
 import { copy } from '@/lib/copy'
 import { singers, sings, type Room, type Song } from '@/lib/useRoom'
@@ -25,6 +25,10 @@ export function Queue({ room, me, act, go }: { room: Room; me: string; act: Act;
     if (o === 'booked' && room.order === o) return
     setBusy(true); await act('set_order', { p_room: room.id, p_order: o }, copy.queue.ordered[o]); setBusy(false)
   }
+  const change = async (listen: boolean) => {
+    if (listen === Boolean(room.listen)) return
+    setBusy(true); await act('set_listen', { p_room: room.id, p_listen: listen }, copy.queue.modeSet[listen ? 'listen' : 'sing']); setBusy(false)
+  }
   // nobody is singing: play means play. Otherwise ask, because it would cut someone off
   const press = (s: Song) => { if (room.current) setJump(s); else void bring(s, true) }
 
@@ -32,13 +36,20 @@ export function Queue({ room, me, act, go }: { room: Room; me: string; act: Act;
     <div className="page">
       <h1 id="queueTitle">{copy.nav.queue}</h1>
       {host && (
+        <div className="order" role="group" aria-label={copy.queue.mode}>
+          {([false, true] as const).map((l) => (
+            <button key={String(l)} aria-pressed={Boolean(room.listen) === l} disabled={busy} onClick={() => void change(l)}>{l ? <Headphones aria-hidden /> : <MicVocal aria-hidden />}{copy.queue.modes[l ? 'listen' : 'sing']}</button>
+          ))}
+        </div>
+      )}
+      {host && (
         <div className="order" role="group" aria-labelledby="queueTitle">
           {(['booked', 'random'] as const).map((o) => (
             <button key={o} aria-pressed={room.order === o} disabled={busy} onClick={() => void reorder(o)}>{o === 'random' ? <Shuffle aria-hidden /> : <ListOrdered aria-hidden />}{copy.queue.orders[o]}</button>
           ))}
         </div>
       )}
-      <p className="sub">{copy.queue.lines[room.order]}</p>
+      <p className="sub">{(room.listen ? copy.queue.listenLines : copy.queue.lines)[room.order]}</p>
       {host && room.queue.length > 0 && <p className="host">{copy.queue.host}</p>}
       {room.queue.length === 0 && (
         <div className="empty"><img src="/art/empty-stage.webp" alt="" /><b>{copy.queue.empty}</b>{copy.queue.emptyLine}<button className="btn" onClick={() => go('add')}>{copy.nav.add}</button></div>
@@ -54,9 +65,9 @@ export function Queue({ room, me, act, go }: { room: Room; me: string; act: Act;
         ))}
       </ol>
       {jump && room.current && (
-        <Sheet title={copy.queue.jumpTitle(jump.title)} line={copy.queue.jumpLine(singers(room.current), room.current.title)} onClose={() => setJump(null)}>
-          <button className="btn mt-4" disabled={busy} onClick={() => bring(jump, false)}>{copy.queue.jumpNext}</button>
-          <button className="btn alt mt-2.5" disabled={busy} onClick={() => bring(jump, true)}>{copy.queue.jumpNow}</button>
+        <Sheet title={copy.queue.jumpTitle(jump.title)} line={copy.queue.jumpLine(singers(room.current), room.current.title, room.listen)} onClose={() => setJump(null)}>
+          <button className="btn mt-4" disabled={busy} onClick={() => bring(jump, false)}>{copy.queue.jumpNext(room.listen)}</button>
+          <button className="btn alt mt-2.5" disabled={busy} onClick={() => bring(jump, true)}>{copy.queue.jumpNow(room.listen)}</button>
         </Sheet>
       )}
     </div>

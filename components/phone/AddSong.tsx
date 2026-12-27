@@ -24,7 +24,7 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
   const [list, setList] = useState<{ q: string; list: Pick[] } | null>(null)
   const [error, setError] = useState('')
   const [again, setAgain] = useState(0)
-  const [kind, setKind] = useState<'karaoke' | 'song'>('karaoke')          // our own list has only karaoke; ordinary songs come from YouTube
+  const [kind, setKind] = useState<'karaoke' | 'song'>(room.listen && searchOn ? 'song' : 'karaoke')          // our own list has only karaoke; ordinary songs come from YouTube
   const [tube, setTube] = useState<{ q: string; list: Pick[] | null } | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
   const [paste, setPaste] = useState(false)
@@ -154,11 +154,11 @@ function BookSheet({ pick, room, me, close }: { pick: Pick; room: Room; me: stri
   }
   return (
     <Sheet title={pick.title} line={pick.artist} onClose={close}>
-      <p className="mt-3.5 font-semibold" id="who">{copy.add.who}</p>
+      {room.listen ? <div className="mt-4" /> : <><p className="mt-3.5 font-semibold" id="who">{copy.add.who}</p>
       <div className="pick" role="group" aria-labelledby="who">
         <button aria-pressed={partner === null} onClick={() => setPartner(null)}>{copy.add.alone}</button>
         {room.members.filter((m) => m.id !== me).map((m) => <button key={m.id} aria-pressed={partner === m.id} onClick={() => setPartner(m.id)}>{m.name}</button>)}
-      </div>
+      </div></>}
       <button className="btn" onClick={book} disabled={busy}>{busy ? copy.add.booking : copy.add.confirm}</button>
     </Sheet>
   )

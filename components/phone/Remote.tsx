@@ -2,7 +2,7 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, RotateCw, SkipBack, SkipForward, Smartphone, Tv } from 'lucide-react'
 import { copy } from '@/lib/copy'
-import { clipTime, singers, type Clock, type Room, type Song } from '@/lib/useRoom'
+import { clipTime, counting, singers, type Clock, type Room, type Song } from '@/lib/useRoom'
 import { Thumb } from '@/components/ui/bits'
 import { Beside } from '@/components/ui/sheet'
 import type { Act, Page } from './Phone'
@@ -15,7 +15,7 @@ function Player({ room, song, run, busy, clock, close }: { room: Room; song: Son
   const [time, setTime] = useState({ pos: 0, dur: 0 })
   const [drag, setDrag] = useState<number | null>(null)          // under the finger, not sent yet
   const bar = useRef<HTMLInputElement>(null)
-  const on = room.scene === 'sing' && !busy, id = song.id
+  const held = counting(room), on = room.scene === 'sing' && !busy && !held, id = song.id
 
   useEffect(() => {
     const look = () => { const c = clock.current; setTime({ dur: c.dur, pos: Math.max(0, Math.min(clipTime(c), c.dur || Infinity)) }) }
@@ -45,7 +45,7 @@ function Player({ room, song, run, busy, clock, close }: { room: Room; song: Son
         <button disabled={!on} onClick={() => seek(Math.max(0, at - 10))}><RotateCcw className="i" aria-hidden />{copy.ctl.back}</button>
         <button className="main" disabled={!on} onClick={() => run('control', { p_song: id, p_action: room.paused ? 'play' : 'pause' })}><span>{room.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}</span>{room.paused ? copy.ctl.play : copy.ctl.pause}</button>
         <button disabled={!on} onClick={() => seek(at + 10)}><RotateCw className="i" aria-hidden />{copy.ctl.ahead}</button>
-        <button disabled={busy} onClick={async () => { if (await run('next_song', { p_after: id })) close() }}><SkipForward className="i" aria-hidden />{copy.ctl.next}</button>
+        <button disabled={busy || held} onClick={async () => { if (await run('next_song', { p_after: id })) close() }}><SkipForward className="i" aria-hidden />{copy.ctl.next}</button>
       </div>
     </>
   )
@@ -72,7 +72,7 @@ export function Remote({ room, me, act, clock, go, close, named = true, swap, ow
           <div className="which"><div><b>{copy.ctl.title}</b><span>{waiting ? copy.ctl.waiting(waiting) : copy.ctl.nothing}</span></div></div>
           {waiting > 0
             ? room.tv
-              ? <button className="btn" disabled={busy} onClick={async () => { if (await run('next_song', { p_after: null })) close() }}><Play className="i" aria-hidden />{copy.tv.start}</button>
+              ? <button className="btn" disabled={busy} onClick={async () => { if (await run('next_song', { p_after: null })) close() }}><Play className="i" aria-hidden />{room.listen ? copy.tv.startListen : copy.tv.start}</button>
               : own && <button className="btn" onClick={own}><Smartphone className="i" aria-hidden />{copy.own.use}</button>
             : <button className="btn" onClick={() => { close(); go('add') }}><Plus className="i" aria-hidden />{copy.nav.add}</button>}
         </>

@@ -179,7 +179,7 @@ test('P3-OWN-05 moving between a television and the owner\'s phone, both ways', 
 
 test('P3-OWN-07 a phone that wants a tap first says where, and one that left for another app plays on', async ({ browser }) => {
   const { owner, fon } = await noTv(browser)
-  await becomeScreen(owner)
+  await becomeScreen(owner); await owner.waitForFunction(() => 'fakeYt' in window)
   await owner.evaluate(() => {                                                                          // an iPhone: loads, does not play, ignores the page's own play
     const y = (window as unknown as { fakeYt: Record<string, unknown> }).fakeYt
     y.loadVideoById = function (this: { v: string; t: number; s: number }, o: { videoId: string }) { this.v = o.videoId; this.t = 0; this.s = -1 }

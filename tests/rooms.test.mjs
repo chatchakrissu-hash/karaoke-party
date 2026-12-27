@@ -165,6 +165,60 @@ test('random order: owner only, drawn once and steady, and the booked order come
   assert.deepEqual(await titles(p.room, fon), [...booked, 'ฉ'].filter((t) => t !== last.title))
 })
 
+test('a room for listening: owner only, straight from song to song, and singing comes back', async () => {
+  const p = await party(), [fon, ton] = p.ids
+  for (const [i, t] of ['ก', 'ข', 'ค', 'ง'].entries()) await book(p.room, i % 2 ? ton : fon, t)
+  const now = () => state(p.room, fon)
+  assert.equal((await now()).listen, false)                                    // the default
+  for (const u of [fon, p.tv, randomUUID()]) await fails(rpc(db, u, 'set_listen', { p_room: p.room, p_listen: true }), 'NOT_ALLOWED')
+
+  // singing: the next one is called up first
+  await rpc(db, p.tv, 'next_song', { p_room: p.room })
+  assert.equal((await now()).scene, 'next')
+  await rpc(db, p.tv, 'set_scene', { p_room: p.room, p_song: (await now()).current.id, p_scene: 'sing' })
+
+  // changing it leaves the song that is playing alone
+  await rpc(db, p.tv, 'tick', { p_room: p.room, p_song: (await now()).current.id, p_pos: 40, p_dur: 200 })
+  await rpc(db, p.owner, 'set_listen', { p_room: p.room, p_listen: true })
+  const during = await now()
+  assert.equal(during.listen, true); assert.equal(during.scene, 'sing'); assert.equal(during.current.title, 'ก'); assert.ok(during.pos >= 40)
+
+  // listening: the next song is on at once, from its beginning, and a second press does not skip another
+  await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: during.current.id }); await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: during.current.id })
+  const after = await now()
+  assert.equal(after.scene, 'sing'); assert.equal(after.current.title, 'ข'); assert.ok(after.pos < 5); assert.equal(after.dur, 0)
+  await fails(rpc(db, fon, 'next_song', { p_room: p.room, p_after: after.current.id }), 'NOT_ALLOWED')       // still not a friend's choice
+
+  await rpc(db, p.owner, 'set_listen', { p_room: p.room, p_listen: false })
+  await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: after.current.id })
+  assert.equal((await now()).scene, 'next'); assert.equal((await now()).current.title, 'ค')
+  await rpc(db, p.owner, 'set_listen', { p_room: p.room, p_listen: true })
+  await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: (await now()).current.id }); await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: (await now()).current.id })
+  assert.equal((await now()).scene, 'lobby')                                   // nothing left to play
+})
+
+test('the countdown page: owner or screen only, holds the song for everybody and lets it go on where it was', async () => {
+  const p = await party(), [fon, ton] = p.ids, now = () => state(p.room, ton)
+  const set = (u, standby, trial = false) => rpc(db, u, 'set_countdown', { p_room: p.room, p_standby: standby, p_test: trial })
+  await book(p.room, fon, 'ก'); await rpc(db, p.tv, 'next_song', { p_room: p.room }); const id = (await now()).current.id
+  await rpc(db, p.tv, 'set_scene', { p_room: p.room, p_song: id, p_scene: 'sing' }); await rpc(db, p.tv, 'tick', { p_room: p.room, p_song: id, p_pos: 50, p_dur: 200 })
+  for (const u of [fon, ton, randomUUID()]) await fails(set(u, true), 'NOT_ALLOWED')                       // not even the one who sings
+
+  await set(p.owner, true)
+  const up = await now(); assert.equal(up.standby, true); assert.equal(up.paused, true); assert.equal(up.countTo, null); assert.ok(up.pos >= 50 && up.pos < 52)
+  await set(p.tv, true, true)                                                                             // a rehearsal while standing by
+  const trial = await now(); assert.ok(trial.countTo - trial.now > 13 && trial.countTo - trial.now <= 15); assert.equal(trial.paused, true)
+  await set(p.tv, true); assert.equal((await now()).countTo, null); assert.equal((await now()).paused, true)
+  await set(p.owner, false)
+  const back = await now(); assert.equal(back.standby, false); assert.equal(back.paused, false); assert.ok(back.pos >= 50 && back.pos < 52)
+
+  await rpc(db, p.owner, 'control', { p_room: p.room, p_song: id, p_action: 'pause' })                    // paused by hand before: still paused after
+  await set(p.owner, false, true); await set(p.tv, false); assert.equal((await now()).paused, true)
+
+  const phoneOnly = randomUUID(), code = await rpc(db, phoneOnly, 'open_room', { p_name: 'เดี่ยว' }), [{ id: room }] = await sql('select id from private.rooms where code = $1', [code])
+  await fails(rpc(db, phoneOnly, 'set_countdown', { p_room: room, p_standby: true }), 'NO_TV')
+})
+
 test('pressing next twice skips one song, not two', async () => {
   const p = await party()
   await book(p.room, p.ids[0], 'ก'); await book(p.room, p.ids[1], 'ข'); await book(p.room, p.owner, 'ค')

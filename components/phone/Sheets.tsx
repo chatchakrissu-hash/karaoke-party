@@ -2,7 +2,7 @@
 import { useContext, useEffect, useState, type FormEvent, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
-import { Download, LogOut, Moon, Pencil, Sun, UserPlus } from 'lucide-react'
+import { Download, LogOut, Moon, PartyPopper, Pencil, Sun, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { copy } from '@/lib/copy'
 import { sings, type Clock, type Room } from '@/lib/useRoom'
@@ -10,6 +10,7 @@ import { Beside, Sheet } from '@/components/ui/sheet'
 import { Qr } from '@/components/ui/bits'
 import { useInstall } from '@/components/ui/install'
 import { Tile } from '@/components/ui/tile'
+import { CountSheet } from './CountSheet'
 import type { Act, Page } from './Phone'
 import { Remote } from './Remote'
 import { ScreenSheet } from './ScreenSheet'
@@ -25,10 +26,10 @@ export function VoteSheet({ name, send, close }: { name: string; send: (n: numbe
 }
 
 /** The remote control in a frame at the top, everything else in a grid under it. */
-export function MoreSheet({ room, me, act, clock, go: open, close, left }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; go: (p: Page) => void; close: () => void; left: () => void }) {
+export function MoreSheet({ room, me, act, clock, serverNow, go: open, close, left }: { room: Room; me: string; act: Act; clock: RefObject<Clock>; serverNow: () => number; go: (p: Page) => void; close: () => void; left: () => void }) {
   const router = useRouter()
   const { resolvedTheme, setTheme } = useTheme()
-  const [step, setStep] = useState<'menu' | 'name' | 'leave' | 'invite' | 'swap' | 'own'>('menu')
+  const [step, setStep] = useState<'menu' | 'name' | 'leave' | 'invite' | 'swap' | 'own' | 'count'>('menu')
   const mine = room.members.find((m) => m.id === me)?.name ?? ''
   const [name, setName] = useState(mine)
   const [busy, setBusy] = useState(false)
@@ -64,6 +65,7 @@ export function MoreSheet({ room, me, act, clock, go: open, close, left }: { roo
       </Sheet>
     )
   }
+  if (step === 'count') return <CountSheet room={room} act={act} serverNow={serverNow} close={close} />
   if (step === 'own') return <ScreenSheet room={room} close={close} />
   if (step === 'swap') {
     return (
@@ -83,12 +85,14 @@ export function MoreSheet({ room, me, act, clock, go: open, close, left }: { roo
       </Sheet>
     )
   }
-  const offer = install.view !== null && install.view !== 'installed'
+  const offer = install.view !== null && install.view !== 'installed', counts = host && room.tv !== null
+  const first = (3 - Number(offer) - Number(counts)) as 1 | 2 | 3
   return (
     <Sheet title={copy.nav.more} quiet={may} onClose={close}>
       {may && <Remote room={room} me={me} act={act} clock={clock} go={open} close={close} swap={() => setStep('swap')} own={host && !beside ? () => setStep('own') : undefined} />}
       <div className="tiles">
-        <Tile icon={UserPlus} tone="yellow" label={copy.more.invite} note={room.code} span={offer ? 2 : 3} onClick={() => setStep('invite')} />
+        <Tile icon={UserPlus} tone="yellow" label={first === 1 ? copy.more.inviteShort : copy.more.invite} note={first === 1 ? undefined : room.code} span={first} onClick={() => setStep('invite')} />
+        {counts && <Tile icon={PartyPopper} tone="yellow" label={copy.count.open} onClick={() => setStep('count')} />}
         {offer && <Tile icon={Download} tone="teal" label={copy.more.app} onClick={install.start} />}
         <Tile icon={dark ? Sun : Moon} tone="plain" label={dark ? copy.more.light : copy.more.dark} onClick={() => setTheme(dark ? 'light' : 'dark')} />
         <Tile icon={Pencil} tone="plain" label={copy.more.rename} onClick={() => setStep('name')} />

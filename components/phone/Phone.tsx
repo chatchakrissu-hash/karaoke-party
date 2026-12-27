@@ -1,13 +1,13 @@
 'use client'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlignLeft, Ellipsis, Heart, ListMusic, MonitorOff, MonitorPlay, Plus, SlidersHorizontal, Smartphone, Star, Volume2, VolumeX } from 'lucide-react'
+import { AlignLeft, Ellipsis, Heart, ListMusic, MonitorOff, MonitorPlay, PartyPopper, Plus, SlidersHorizontal, Smartphone, Star, Volume2, VolumeX } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
 import { problem } from '@/lib/problems'
 import { fillScreen, keptScreen } from '@/lib/screen'
-import { clipTime, singers, sings, useRoom, type Room } from '@/lib/useRoom'
+import { clipTime, counting, singers, sings, useRoom, type Room } from '@/lib/useRoom'
 import { Thumb, useAwake } from '@/components/ui/bits'
 import { Beside, Place } from '@/components/ui/sheet'
 import { CodeForm } from '@/components/Home'
@@ -18,6 +18,7 @@ import { AddSong } from './AddSong'
 import { Buzz, useBuzz } from './Buzz'
 import { CheerPage } from './CheerPage'
 import { Controls } from './Controls'
+import { CountSheet } from './CountSheet'
 import { ScreenSheet } from './ScreenSheet'
 import { MoreSheet, VoteSheet } from './Sheets'
 import { Watch } from './Watch'
@@ -70,6 +71,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
   const [more, setMore] = useState(false)
   const [ctl, setCtl] = useState(false)
   const [own, setOwn] = useState(false)
+  const [count, setCount] = useState(false)
   const beside = useContext(Beside)
   const [under, setUnder] = useState<HTMLElement | null>(null)        // the page without the clip: sheets open in here
   const [see, setSee] = useState(() => localStorage.getItem(SHOWN) !== null)         // the clip on this phone too, once this person asks. Most stand in front of the screen, and share its Wi-Fi
@@ -89,7 +91,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
   }, [clock])
 
   // where to land is decided once: a song starting must not pull someone away from what they are doing
-  const landing = room ? (room.current ? 'lyrics' : 'add') : null
+  const landing = room ? (room.current && !room.listen ? 'lyrics' : 'add') : null
   useEffect(() => { if (landing) setPage((p) => p ?? landing) }, [landing])
 
   if (room?.scene === 'closed') return <Note title={copy.gone.closed} line={copy.gone.closedLine} action={copy.gone.home} go={() => router.push('/')} />
@@ -103,8 +105,8 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
   const place = queue.findIndex((s) => sings(s, uid))
   const mine = sings(song, uid) && scene !== 'score'
   const may = song && room.tv && (room.owner === uid || sings(song, uid))
-  const turn = mine ? copy.now.mine : place === 0 ? copy.now.mineNext : place === 1 ? copy.now.mineSoon : ''
-  const over = scene === 'score' && song
+  const turn = mine ? (room.listen ? '' : copy.now.mine) : place === 0 ? (room.listen ? copy.now.mineNextPlay : copy.now.mineNext) : place === 1 ? copy.now.mineSoon : ''
+  const over = scene === 'score' && !room.listen && song
   const judge = over && !sings(song, uid), vote = judge && voted !== song.id
   const screenHere = !beside && room.tv !== null && keptScreen()?.tv === room.tv       // this phone is the screen, but someone pressed back
   const judged = over && !judge && !turn ? (room.members.some((m) => !sings(song, m.id)) ? copy.vote.wait : copy.vote.alone) : judge && !vote ? copy.vote.given : ''
@@ -118,7 +120,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
       <div className="under" ref={setUnder}><Place value={under}>
       <div className="now">
         {song && !watching && <Thumb video={song.video} />}
-        <div className="t" data-testid="now"><b>{song ? song.title : copy.now.room(room.code)}</b><span>{song ? `${nowText(room)} · ${singers(song)}` : copy.now.idle(queue.length)}</span></div>
+        <div className="t" data-testid="now"><b>{song ? song.title : copy.now.room(room.code)}</b><span>{song ? `${nowText(room)} · ${singers(song)}` : copy.now.idle(queue.length, room.listen)}</span></div>
         {clip && !full && (
           <div className="eyes">
             {see && <button aria-label={sound ? copy.watch.quiet : copy.watch.loud} title={sound ? copy.watch.quiet : copy.watch.loud} onClick={() => setSound(!sound)}>{sound ? <Volume2 className="i" aria-hidden /> : <VolumeX className="i" aria-hidden />}</button>}
@@ -133,6 +135,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
       {!room.tv && room.owner !== uid && <div className="turn" role="status">{copy.now.noTvFriend}</div>}
       {!room.tv && room.owner === uid && <div className="turn pick1"><p role="status">{copy.now.noTvOwner(location.host, room.code)}</p><button onClick={() => setOwn(true)}><Smartphone className="i" aria-hidden />{copy.own.use}</button></div>}
       {screenHere && <button className="turn" onClick={() => { fillScreen(true); router.push('/tv') }}>{copy.own.back}<Smartphone className="i" aria-hidden /></button>}
+      {counting(room) && !beside && (room.owner === uid ? <button className="turn" onClick={() => setCount(true)}>{copy.count.held}<PartyPopper className="i" aria-hidden /></button> : <div className="turn" role="status">{copy.count.held}</div>)}
       {vote && <button className="turn" onClick={() => { setMore(false); setLater(null) }}>{copy.vote.again(singers(song))}<Star className="i" aria-hidden /></button>}
       {judged && <div className="turn" role="status">{judged}</div>}
       {room.tv && turn && <div className="turn" role="status">{turn}</div>}
@@ -151,7 +154,8 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
         <Tab to="cheer" show={show} go={setPage}><Heart className="i" aria-hidden />{copy.nav.cheer}</Tab>
         <button onClick={() => setMore(true)}><Ellipsis className="i" aria-hidden />{copy.nav.more}</button>
       </nav>
-      {under && more && <MoreSheet {...props} close={() => setMore(false)} left={left} />}
+      {under && more && <MoreSheet {...props} serverNow={serverNow} close={() => setMore(false)} left={left} />}
+      {under && count && room.owner === uid && <CountSheet room={room} act={act} serverNow={serverNow} close={() => setCount(false)} />}
       {under && ctl && may && <Controls {...props} song={song} close={() => setCtl(false)} />}
       {under && own && !room.tv && <ScreenSheet room={room} close={() => setOwn(false)} />}
       {under && vote && !more && !ctl && later !== song.id && <VoteSheet name={singers(song)} close={() => setLater(song.id)} send={async (n) => { if (await act('vote', { p_song: song.id, p_points: n }, copy.vote.sent)) setVoted(song.id) }} />}
@@ -162,7 +166,7 @@ function Inside({ id, searchOn, first, left }: { id: string; searchOn: boolean; 
 }
 
 function nowText(r: Room) {
-  return r.scene === 'score' ? copy.now.done : r.scene === 'next' ? copy.now.next : r.paused ? copy.now.paused : copy.now.sing
+  return r.scene === 'score' ? copy.now.done : r.scene === 'next' ? copy.now.next : counting(r) ? copy.count.now : r.paused ? copy.now.paused : r.listen ? copy.now.play : copy.now.sing
 }
 
 function Tab({ to, show, go, children }: { to: Page; show: Page; go: (p: Page) => void; children: React.ReactNode }) {

@@ -37,7 +37,8 @@ const uuid = '00000000-0000-4000-8000-000000000000'
 const PROOF = {
   '20261225000000': ['peek_room', { p_code: 'AAAAAA' }], '20261225010000': ['set_order', { p_room: uuid, p_order: 'booked' }], '20261225020000': ['attach_tv', { p_code: 'AAAAAA' }],
   '20261226000000': ['my_rooms', {}], '20261226010000': ['set_wide', { p_room: uuid, p_wide: true }], '20261226020000': ['say', { p_room: uuid, p_text: '-' }],
-  '20261226030000': ['pass_cheers', { p_room: uuid, p_cheers: [] }],
+  '20261226030000': ['pass_cheers', { p_room: uuid, p_cheers: [] }], '20261227000000': ['set_listen', { p_room: uuid, p_listen: false }],
+  '20261227010000': ['set_countdown', { p_room: uuid, p_standby: false, p_test: false }],
 }
 if (goodUrl && key && !key.startsWith('sb_secret_')) {
   const ask = (where, body) => fetch(url + where, { method: body ? 'POST' : 'GET', headers: { apikey: key, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) })

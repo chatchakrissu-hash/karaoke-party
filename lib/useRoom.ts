@@ -13,13 +13,15 @@ export type Scene = 'claim' | 'lobby' | 'next' | 'sing' | 'score' | 'closed'
 export type Room = {
   id: string; v: number; code: string; scene: Scene; owner: string | null; tv: string | null
   wide: boolean; paused: boolean; restarts: number; pos: number; dur: number; now: number
-  order: 'booked' | 'random'; started: boolean; current: Song | null; votes: number; members: Person[]; queue: Song[]
+  order: 'booked' | 'random'; listen: boolean; standby: boolean; countTo: number | null; started: boolean; current: Song | null; votes: number; members: Person[]; queue: Song[]
 }
 /** Where the clip is, plus when we heard it: seconds in between are counted here, not sent. */
 export type Clock = { pos: number; dur: number; running: boolean; heard: number }
 
 export const singers = (s: Song) => s.names.join(' กับ ')
 export const sings = (s: Song | null, id: string) => Boolean(s && (s.by === id || s.partner === id))
+/** The countdown page is on the screen, waiting or rehearsing, and the song is held. */
+export const counting = (r: Room) => Boolean(r.standby || r.countTo)
 export const clipTime = (c: Clock) => c.pos + (c.running ? (performance.now() - c.heard) / 1000 : 0)
 
 const still: Clock = { pos: 0, dur: 0, running: false, heard: 0 }

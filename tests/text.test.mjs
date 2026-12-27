@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTitle, videoId } from '../lib/title.ts'
 import { parseLrc, pickSheet, lineAt, sungPart } from '../lib/lyrics.ts'
-import { nextNewYear, thaiYear } from '../lib/newyear.ts'
+import { countingTo, nextNewYear, thaiYear, timeLeft } from '../lib/newyear.ts'
 import { readScan } from '../lib/scan.ts'
 import { cheerWave, CHEERS, SOUNDS } from '../lib/cheerSound.ts'
 import { copy } from '../lib/copy.ts'
@@ -101,4 +101,15 @@ test('midnight is Thai midnight wherever the server or laptop thinks it is', () 
   assert.equal(new Date(at('2026-12-31T16:59:59Z')).toISOString(), '2026-12-31T17:00:00.000Z')
   assert.equal(new Date(at('2026-12-31T17:00:01Z')).toISOString(), '2027-12-31T17:00:00.000Z')
   assert.equal(thaiYear(at('2026-12-25T00:00:00Z')), 2570)
+})
+
+test('the last minute, the greeting and a rehearsal all count to the right moment', () => {
+  const t = Date.parse, midnight = t('2026-12-31T17:00:00Z')
+  assert.equal(countingTo(t('2026-12-31T16:59:00Z'), null) - t('2026-12-31T16:59:00Z'), 60_000)      // 23:59 in Thailand, not 23:59 where the server is
+  assert.equal(countingTo(midnight + 13_000, null), midnight)                                        // the greeting still belongs to this midnight
+  assert.equal(countingTo(midnight + 15_000, null), t('2027-12-31T17:00:00Z'))
+  const evening = t('2026-12-31T13:00:00Z'), test = evening + 15_000
+  assert.equal(countingTo(evening, test), test); assert.equal(countingTo(evening + 20_000, test), test)
+  assert.equal(countingTo(midnight - 30_000, midnight - 20_000), midnight, 'the real thing wins')
+  assert.deepEqual(timeLeft(4 * 864e5 + 5 * 36e5 + 12 * 6e4 + 33_000), { days: 4, clock: '05:12:33' }); assert.deepEqual(timeLeft(-5), { days: 0, clock: '00:00:00' })
 })

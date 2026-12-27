@@ -123,7 +123,7 @@ test('P2-MENU-01 the menu: the remote in a frame on top, a grid under it, all of
     return { frame: r('.remote').top - e.getBoundingClientRect().top, under: Math.min(...tiles.map((t) => t.top)) - r('.remote').bottom, rows: new Set(tiles.map((t) => Math.round(t.top))).size, n: tiles.length, small: Math.min(...[...e.querySelectorAll('button')].map((b) => Math.min(b.offsetWidth, b.offsetHeight))) }
   })
   expect(at.frame).toBeLessThan(50); expect(at.under).toBeGreaterThan(0)
-  expect(at.n).toBe(5); expect(at.rows).toBe(2); expect(at.small).toBeGreaterThanOrEqual(44)
+  expect(at.n).toBe(6); expect(at.rows).toBe(2); expect(at.small).toBeGreaterThanOrEqual(44)
   if (process.env.SHOTS) { await owner.screenshot({ path: `${process.env.SHOTS}/menu.png` }); await owner.evaluate(() => document.documentElement.classList.add('dark')); await owner.screenshot({ path: `${process.env.SHOTS}/menu-dark.png` }); await owner.evaluate(() => document.documentElement.classList.remove('dark')) }
   await menu(owner).getByRole('button', { name: 'หยุด' }).click()
   await expect.poll(async () => (await yt(tv)).s).toBe(2)

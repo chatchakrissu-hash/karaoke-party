@@ -319,14 +319,102 @@ test('P5-CHR-01 VOT-01 cheers and votes reach the TV, then the next song starts 
   expect(Date.now() - all).toBeGreaterThan(2500)
 })
 
-test('P5-NY-01 the last ten seconds, the greeting, and back to singing', async ({ browser }) => {
-  const { tv, phones: [fon] } = await party(browser, ['ฝน'])
-  await book(fon, 'แพ้ทาง'); await start(tv)
-  await tv.goto('/tv?countdown')
-  await expect(tv.getByTestId('newyear')).toContainText('นับถอยหลัง', { timeout: 8000 })
-  await expect.poll(async () => (await yt(tv)).s).toBe(2)                           // the clip waits
-  await expect(tv.getByRole('heading', { name: 'สวัสดีปีใหม่ 2570' })).toBeVisible({ timeout: 14_000 })
-  await expect(tv.getByTestId('newyear')).toHaveCount(0, { timeout: 18_000 })
+test('P5-NY-01 trying the countdown from the owner\'s phone: fifteen seconds, the greeting, and back to the song for everybody', async ({ browser }) => {
+  const { tv, owner, phones: [fon] } = await party(browser, ['ฝน'])
+  await book(fon, 'แพ้ทาง'); await start(tv); await jump(tv, 20); await tv.waitForTimeout(2600)
+  await tab(fon, 'เพิ่มเติม'); await expect(fon.getByRole('dialog')).toBeVisible(); await expect(fon.getByRole('dialog').getByText('เคาต์ดาวน์')).toHaveCount(0); await fon.keyboard.press('Escape')      // the owner's
+  await tab(owner, 'เพิ่มเติม'); await owner.getByRole('dialog').getByRole('button', { name: 'เคาต์ดาวน์', exact: true }).click()
+  if (process.env.SHOTS) { await owner.waitForTimeout(500); await owner.screenshot({ path: `${process.env.SHOTS}/count-sheet.png` }) }
+  await owner.getByRole('button', { name: 'ทดสอบนับถอยหลัง' }).click()
+  const page = tv.getByTestId('newyear')
+  await expect(page).toContainText('นับถอยหลังไปด้วยกัน'); await expect(page).toContainText('กำลังทดสอบ')
+  await expect.poll(async () => (await yt(tv)).s).toBe(2)                            // the clip waits
+  await expect(fon.getByText('จอหลักอยู่ที่หน้าเคาต์ดาวน์ เพลงพักไว้ก่อน')).toBeVisible(); await expect(fon.getByTestId('now')).toContainText('พักไว้ รอเคาต์ดาวน์')
+  const held = (await yt(tv)).t, bar = () => fon.locator('.now .bar i').evaluate((e) => e.style.width), at = await (await fon.waitForTimeout(700), bar())
+  await expect(tv.getByTestId('second')).toHaveText('5', { timeout: 14_000 }); const five = Date.now()
+  if (process.env.SHOTS) await tv.screenshot({ path: `${process.env.SHOTS}/count-five.png` })
+  await expect(tv.getByRole('heading', { name: 'สวัสดีปีใหม่ 2570' })).toBeVisible({ timeout: 7000 })
+  expect(Math.abs(Date.now() - five - 5000)).toBeLessThan(900)                       // a second is a second
+  expect(await bar()).toBe(at)                                                       // the phones did not run on
+  await expect(page).toHaveCount(0, { timeout: 18_000 })
+  await expect.poll(async () => (await yt(tv)).s).toBe(1); expect(Math.abs((await yt(tv)).t - held)).toBeLessThan(3)
+  await expect(fon.getByTestId('now')).toContainText('กำลังร้อง')
+})
+
+test('P5-NY-02 standing by: the time left stays on the screen until it is closed, from the TV or the phone', async ({ browser }) => {
+  const { tv, owner, phones: [fon] } = await party(browser, ['ฝน'])
+  await tv.getByRole('button', { name: 'เคาต์ดาวน์', exact: true }).click()                    // before anybody sings
+  const page = tv.getByTestId('newyear'), timer = page.getByRole('timer')
+  await expect(page).toContainText('นับถอยหลังสู่ปีใหม่ 2570'); await expect(timer).toHaveText(/\d\d:\d\d:\d\d$/)
+  const [a, b] = [await timer.textContent(), await (await tv.waitForTimeout(1500), timer.textContent())]; expect(a).not.toBe(b)
+  // the same moment as Thai midnight, worked out here from the clock alone
+  const left = Date.UTC(new Date(Date.now() + 7 * 36e5).getUTCFullYear() + 1, 0, 1) - 7 * 36e5 - Date.now(), shown = (await timer.textContent() ?? '').match(/(?:(\d+) วัน)?(\d\d):(\d\d):(\d\d)/)!.slice(1).map((n) => Number(n ?? 0)) as [number, number, number, number]
+  expect(Math.abs((((shown[0] * 24 + shown[1]) * 60 + shown[2]) * 60 + shown[3]) * 1000 - left)).toBeLessThan(3000)
+  if (process.env.SHOTS) await tv.screenshot({ path: `${process.env.SHOTS}/count-standby.png` })
+  await tv.reload(); await expect(page).toContainText('นับถอยหลังสู่ปีใหม่')            // still there
+  await tv.getByRole('button', { name: 'กลับไปหน้าห้อง' }).click(); await expect(page).toHaveCount(0); await expect(tv.getByTestId('code')).toBeVisible()
+
+  await book(fon, 'แพ้ทาง'); await start(tv); await jump(tv, 30)
+  await tab(owner, 'เพิ่มเติม'); await owner.getByRole('dialog').getByRole('button', { name: 'เคาต์ดาวน์', exact: true }).click(); await owner.getByRole('button', { name: 'สแตนด์บาย รอนับถอยหลัง' }).click()
+  await expect(page).toBeVisible(); await expect.poll(async () => (await yt(tv)).s).toBe(2)
+  await tv.getByRole('button', { name: 'ทดสอบนับถอยหลัง' }).click(); await expect(page).toContainText('กำลังทดสอบ')
+  await tv.getByRole('button', { name: 'หยุดทดสอบ' }).click(); await expect(timer).toHaveText(/\d\d:\d\d:\d\d$/)      // back to standing by, not to the song
+  await owner.getByRole('button', { name: /จอหลักอยู่ที่หน้าเคาต์ดาวน์/ }).click(); await owner.getByRole('button', { name: 'ปิดหน้าเคาต์ดาวน์' }).click()
+  await expect(page).toHaveCount(0); await expect.poll(async () => (await yt(tv)).s).toBe(1); expect((await yt(tv)).t).toBeGreaterThan(29)
+})
+
+test('P3-LIS-01 a room for listening: songs follow each other without a call, a score or a wait', async ({ browser }) => {
+  const { tv, owner, phones: [fon, ton] } = await party(browser, ['ฝน', 'ต้น'])
+  await tab(fon, 'คิวเพลง'); await tab(owner, 'คิวเพลง')
+  await expect(owner.getByRole('button', { name: 'ร้องคาราโอเกะ' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(fon.getByRole('button', { name: 'เปิดเพลงฟัง' })).toHaveCount(0)                              // the owner's choice
+  await owner.getByRole('button', { name: 'เปิดเพลงฟัง' }).click()
+  await expect(owner.getByRole('button', { name: 'เปิดเพลงฟัง' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(fon.getByText('เล่นต่อกันตามลำดับที่จอง ไม่หยุดให้คะแนน')).toBeVisible()
+  if (process.env.SHOTS) { await owner.waitForTimeout(4500); await owner.screenshot({ path: `${process.env.SHOTS}/listen-queue.png` }) }
+
+  await tab(fon, 'จองเพลง'); await fon.getByLabel('ค้นหาเพลง').fill('แพ้ทาง'); await fon.getByRole('button', { name: 'จองเพลง แพ้ทาง', exact: true }).first().click()
+  await expect(fon.getByRole('dialog').getByText('ร้องกับใคร')).toHaveCount(0)                               // nobody sings
+  await fon.getByRole('button', { name: 'จองเพลงนี้' }).click(); await expect(fon.getByRole('dialog')).toHaveCount(0)
+  await book(ton, 'คู่แท้'); await book(fon, 'ฝุ่น')
+  await tv.getByRole('button', { name: 'เริ่มเปิดเพลง' }).click()
+  await expect.poll(async () => (await yt(tv)).s).toBe(1)
+  await expect(ton.getByTestId('now')).toContainText('กำลังเล่น · ฝน'); await expect(ton.getByText('เพลงถัดไปเป็นของคุณ', { exact: true })).toBeVisible()
+  await expect(fon.getByText('ถึงคิวคุณแล้ว')).toHaveCount(0)
+
+  // from the end of one song to the sound of the next: what people in the room would hear as silence
+  const scenes = await tv.evaluateHandle(() => { const seen: string[] = [], e = document.querySelector('.tv')!; new MutationObserver(() => seen.push(e.getAttribute('data-scene') ?? '')).observe(e, { attributes: true, attributeFilter: ['data-scene'] }); return seen })
+  await tv.evaluate(() => {
+    const w = window as unknown as { fakeYt: { go(s: number): void; v: string }; log: { s: number; v: string; at: number }[] }, go = w.fakeYt.go.bind(w.fakeYt)
+    w.log = []; w.fakeYt.go = (s) => { w.log.push({ s, v: w.fakeYt.v, at: performance.now() }); go(s) }
+  })
+  await jump(tv, 77.7)
+  const silence = () => tv.evaluate(() => { const { log } = window as unknown as { log: { s: number; v: string; at: number }[] }, end = log.find((l) => l.s === 0), on = end && log.find((l) => l.s === 1 && l.v !== end.v); return end && on ? on.at - end.at : null })
+  await expect.poll(silence).not.toBeNull()
+  expect(await silence()).toBeLessThan(2500)
+  await expect(ton.getByTestId('now')).toContainText('คู่แท้'); await expect(ton.getByText('ให้คะแนน')).toHaveCount(0)
+  expect((await yt(tv)).t).toBeLessThan(5)
+  expect(await scenes.jsonValue()).toEqual([])                                                               // it never left the clip
+
+  // back to singing: from the next song on, everything is as it was
+  await owner.getByRole('button', { name: 'ร้องคาราโอเกะ' }).click(); await expect(owner.getByRole('button', { name: 'ร้องคาราโอเกะ' })).toHaveAttribute('aria-pressed', 'true')
+  await jump(tv, 77.7)
+  await expect(tv.getByRole('heading', { name: 'ให้คะแนนในมือถือ' })).toBeVisible()
+  await expect(owner.getByRole('heading', { name: 'ให้คะแนนต้น' })).toBeVisible()
+})
+
+test('P3-LIS-02 listening looks for ordinary songs first, and a room that is waiting starts again by itself', async ({ browser }) => {
+  const { tv, owner, code } = await party(browser)
+  await tab(owner, 'คิวเพลง'); await owner.getByRole('button', { name: 'เปิดเพลงฟัง' }).click(); await expect(owner.getByRole('button', { name: 'เปิดเพลงฟัง' })).toHaveAttribute('aria-pressed', 'true')
+  const { fon, asked } = await searcher(browser, code, 3)
+  await tab(fon, 'จองเพลง')
+  await expect(fon.getByRole('button', { name: 'เพลงปกติ' })).toHaveAttribute('aria-pressed', 'true')
+  await fon.getByLabel('ค้นหาเพลง').fill('ลมหนาว'); await fon.getByRole('button', { name: 'ค้นหา', exact: true }).click()
+  await fon.getByTestId('youtube').getByRole('button', { name: 'จองเพลง ลมหนาว' }).first().click(); await fon.getByRole('button', { name: 'จองเพลงนี้' }).click()
+  expect(asked).toEqual([{ q: 'ลมหนาว', kind: 'song' }].map((a) => expect.objectContaining(a)))
+  await tv.getByRole('button', { name: 'เริ่มเปิดเพลง' }).click(); await expect.poll(async () => (await yt(tv)).s).toBe(1)
+  await jump(tv, 77.7); await expect(tv.getByTestId('code')).toBeVisible()                                    // the last one is over: the code is back for new songs
+  await fon.getByTestId('youtube').getByRole('button', { name: 'จองเพลง ลมหนาว' }).nth(1).click(); await fon.getByRole('button', { name: 'จองเพลงนี้' }).click()
   await expect.poll(async () => (await yt(tv)).s).toBe(1)
 })
 

@@ -1,10 +1,10 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Maximize, Menu, Pause, Play, X } from 'lucide-react'
+import { Maximize, Menu, PartyPopper, Pause, Play, X } from 'lucide-react'
 import { call } from '@/lib/backend'
 import { copy } from '@/lib/copy'
-import { nextNewYear, untilText } from '@/lib/newyear'
+import { A_YEAR_AWAY, countingTo, GREETING, LAST_MINUTE, untilText } from '@/lib/newyear'
 import { BUFFERING, PAUSED, Player, PLAYING } from '@/lib/player'
 import { fillScreen, freeScreen, keepScreen, keptScreen, useFilled, useTall, type Kept } from '@/lib/screen'
 import { clipTime, singers, sings, useRoom } from '@/lib/useRoom'
@@ -39,7 +39,8 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   const [refused, setRefused] = useState<number | null>(null)
   const [tap, setTap] = useState(false)
   const [offline, setOffline] = useState(false)
-  const [left, setLeft] = useState(Infinity)
+  const [left, setLeft] = useState(Infinity)                                // until the New Year, to the minute: the countdown page keeps the seconds
+  const [last, setLast] = useState(false)                                   // the last minute of the year, and the greeting after it
 
   useEffect(() => {
     setOrigin(location.origin)
@@ -57,7 +58,9 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
 
   const { room, live, error, refresh, clock, serverNow, me } = useRoom('tv', seat?.id ?? null, hear)
   const id = room?.id, scene = room?.scene, song = room?.current ?? null, songId = song?.id ?? null
-  const party = left < 10_000 && left > -14_000
+  const listen = Boolean(room?.listen)                                      // songs follow each other: nobody is called up, nothing is scored
+  const standby = Boolean(room?.standby), test = room?.countTo ? room.countTo * 1000 : null
+  const party = last || standby || test !== null                            // the countdown page is up
   const judges = room && song ? room.members.filter((m) => !sings(song, m.id)).length : 0
   useEffect(() => { forget() }, [forget, room?.v])   // the fresh state already counts the garlands
   useEffect(() => { follow(songId, judges) }, [follow, songId, judges])
@@ -76,8 +79,8 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   // ── full screen, or the clip beside the queue. The room remembers it, so the owner's phone can change it too ──
   const [wide, setWide] = useState(true)
   useEffect(() => { if (room) setWide(room.wide) }, [room?.wide, id])      // eslint-disable-line react-hooks/exhaustive-deps
-  const now = useRef({ id, songId, scene, paused: room?.paused ?? false, party, wide, own })
-  useEffect(() => { now.current = { id, songId, scene, paused: room?.paused ?? false, party, wide, own } })
+  const now = useRef({ id, songId, scene, paused: room?.paused ?? false, party, wide, own, listen })
+  useEffect(() => { now.current = { id, songId, scene, paused: room?.paused ?? false, party, wide, own, listen } })
   const resize = useCallback((to: boolean) => {
     setWide(to)                                                            // at once; the room hears about it a moment later
     void call('tv', 'set_wide', { p_room: now.current.id, p_wide: to }).catch(() => {})
@@ -98,7 +101,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   useEffect(() => {
     if (!host.current || player.current) return
     const p = new Player(host.current, {
-      ended: () => { const n = now.current; if (n.scene === 'sing') insist(() => call('tv', 'set_scene', { p_room: n.id, p_song: n.songId, p_scene: 'score' }), 0) },
+      ended: () => { const n = now.current; if (n.scene === 'sing') insist(() => (n.listen ? call('tv', 'next_song', { p_room: n.id, p_after: n.songId }) : call('tv', 'set_scene', { p_room: n.id, p_song: n.songId, p_scene: 'score' })), 0) },
       // Nothing may lie on the clip, so a press on it is heard through YouTube itself: it pauses. The room did not
       // ask for a pause, so play on and change the size instead.
       halted: () => {
@@ -148,21 +151,19 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
   useEffect(() => {
     if (!id || party) return
     const next = () => call('tv', 'next_song', { p_room: id, p_after: songId })
-    if (scene === 'next') return insist(() => call('tv', 'set_scene', { p_room: id, p_song: songId, p_scene: 'sing' }), 3800)
-    if (scene === 'score') return insist(next, judging)
-    if (scene === 'lobby' && waiting) return insist(next, 4000)          // the party has begun: a new booking starts by itself
+    if (scene === 'next') return insist(() => call('tv', 'set_scene', { p_room: id, p_song: songId, p_scene: 'sing' }), listen ? 0 : 3800)
+    if (scene === 'score') return insist(next, listen ? 0 : judging)
+    if (scene === 'lobby' && waiting) return insist(next, listen ? 800 : 4000)          // the party has begun: a new booking starts by itself
     if (scene === 'sing' && refused === songId) return insist(next, 4000)
-  }, [id, scene, songId, waiting, party, refused, judging])
+  }, [id, scene, songId, waiting, party, refused, judging, listen])
 
   // ── once a moment: progress bar, drift, autoplay check, midnight ──
   const bar = useRef<HTMLElement>(null)
   useEffect(() => {
     let sent = 0, idle = 0
-    const rehearse = new URLSearchParams(location.search).has('countdown') ? Date.now() + 14_000 : 0
-    const target = nextNewYear(serverNow())
     const t = setInterval(() => {
-      const l = rehearse ? rehearse - Date.now() : target - serverNow()
-      setLeft(l < 40_000 ? l : Math.ceil(l / 60_000) * 60_000)          // to the minute until it matters, so the TV is not redrawn all night
+      const s = serverNow(), l = countingTo(s, null) - s            // asked again every time: this computer's own clock may be years off until the server has answered
+      setLast(l <= LAST_MINUTE); setLeft(Math.ceil(l / 60_000) * 60_000)
       const n = now.current, p = player.current
       if (!n.id || !p) return
       const since = Date.now() - sent
@@ -178,11 +179,21 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
     return () => clearInterval(t)
   }, [clock, report, serverNow])
 
+  // ── the countdown page. The room holds the song while it is up, so every phone stops and goes on with the screen ──
+  const count = useCallback((up: boolean, trial: boolean) => call('tv', 'set_countdown', { p_room: id, p_standby: up, p_test: trial }), [id])
+  const lobbied = scene !== undefined && scene !== 'claim'
+  useEffect(() => {
+    if (!id || !lobbied) return
+    if (last) return standby && test === null ? undefined : insist(() => count(true, false), 0)
+    if (test !== null) return insist(() => count(standby, false), Math.max(0, test + GREETING - serverNow()))
+    if (standby && left > A_YEAR_AWAY && left < Infinity) return insist(() => count(false, false), 0)          // the greeting is over
+  }, [id, lobbied, last, standby, test, left, count, serverNow])
+
   // ── the owner's phone as the screen: its own pages, on demand ──
   const filled = useFilled(), tall = useTall()
   const [menu, setMenu] = useState(false)
   const [shut, setShut] = useState<number | null>(null)                    // the song whose score the owner chose not to give
-  const judge = scene === 'score' && Boolean(room?.owner && song && !sings(song, room.owner)) && shut !== songId
+  const judge = scene === 'score' && !listen && Boolean(room?.owner && song && !sings(song, room.owner)) && shut !== songId
   const split = Boolean(own) && (tall || menu || judge)
   if (!seat) return <main className="stagepage" />
   const code = room?.code ?? ''
@@ -208,20 +219,21 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
           </div>
         )}
 
-        {room && scene === 'lobby' && (
+        {room && scene === 'lobby' && !party && (
           <div className="scene lobby">
             <Mic className="art" />
             <div className="txt">
               <h1>{copy.home.title[0]}<br />{copy.home.title[1]} {year}</h1><p>{copy.tv.waiting(room.queue.length)}</p>
               <div className="join">{joinQr}
                 <div className="code">{copy.tv.scan}<b data-testid="code">{code}</b>
-                  {room.queue.length > 0 && <button className="start" onClick={start}><Play className="i" aria-hidden />{copy.tv.start}</button>}</div></div>
+                  <div className="go">{room.queue.length > 0 && <button className="start" onClick={start}><Play className="i" aria-hidden />{listen ? copy.tv.startListen : copy.tv.start}</button>}
+                  {!own && <button className="start ghost" onClick={() => void count(true, false).catch(refresh)}><PartyPopper aria-hidden />{copy.count.open}</button>}</div></div></div>
             </div>
             <p className="here">{copy.tv.here(room.members.map((m) => m.name))}</p>
           </div>
         )}
 
-        <div className="scene" hidden={scene !== 'sing'}>
+        <div className="scene" hidden={scene !== 'sing' || party}>
           <div className="clip"><div ref={host} />{blocked && <div className="cover"><b>{song?.title}</b>{copy.tv.blocked}</div>}</div>
           {song && full && <><h1 className="sr-only" data-testid="singer">{singers(song)}</h1>{(cheering || lost) && <Crowd shouts={shouts} throws={throws} fever={fever} meter={meter} malai={garlands} note={lost ? copy.tv.offline : undefined} />}</>}
           {room && song && !full && (
@@ -250,12 +262,12 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
           )}
         </div>
 
-        {song && scene === 'next' && <div className="scene mid"><p>{copy.tv.ready}</p><h1 data-testid="nextup">{singers(song)}</h1><p>{song.title} · {song.artist}</p></div>}
+        {song && scene === 'next' && !party && <div className="scene mid"><p>{copy.tv.ready}</p><h1 data-testid="nextup">{singers(song)}</h1><p>{song.title} · {song.artist}</p></div>}
 
-        {song && scene === 'score' && <Score key={`${songId}-${judging}`} song={song} malai={song.malai} judges={judges} votes={heard} time={judging} fan={biggest()}>{joinPanel}</Score>}
+        {song && scene === 'score' && !listen && !party && <Score key={`${songId}-${judging}`} song={song} malai={song.malai} judges={judges} votes={heard} time={judging} fan={biggest()}>{joinPanel}</Score>}
 
         {!full && scene && (!wide || (!filled && (!own || tall))) && <button className="fullbtn" aria-label={copy.tv.full} title={copy.tv.full} onClick={() => { fillScreen(Boolean(own)); if (!wide) resize(true) }}><Maximize aria-hidden /></button>}
-        {party && <NewYear left={left} year={year} />}
+        {party && scene !== 'claim' && <NewYear serverNow={serverNow} test={test} rehearse={() => void count(standby, true).catch(refresh)} close={() => void count(test !== null && standby, false).catch(refresh)}>{!own && joinPanel}</NewYear>}
         {lost && !full && <p className="offline" role="status">{copy.tv.offline}</p>}
       </div>
       {/* Android plays from this key too; an iPhone obeys only a tap on the clip itself, which is what the words say */}
@@ -264,7 +276,7 @@ export function Tv({ searchOn }: { searchOn: boolean }) {
       {own && (
         <div className="rail" role="group" aria-label={copy.own.keys}>
           <button aria-expanded={split} onClick={() => { setMenu(!split); setShut(split ? songId : null) }}>{split ? <X className="i" aria-hidden /> : <Menu className="i" aria-hidden />}{split ? copy.own.hide : copy.own.menu}</button>
-          {scene === 'sing' && <button onClick={() => { call('tv', 'control', { p_room: id, p_song: songId, p_action: room?.paused ? 'play' : 'pause' }).catch(refresh) }}>{room?.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}{room?.paused ? copy.ctl.play : copy.ctl.pause}</button>}
+          {scene === 'sing' && !party && <button onClick={() => { call('tv', 'control', { p_room: id, p_song: songId, p_action: room?.paused ? 'play' : 'pause' }).catch(refresh) }}>{room?.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}{room?.paused ? copy.ctl.play : copy.ctl.pause}</button>}
           {!filled && <button onClick={() => fillScreen(true)}><Maximize className="i" aria-hidden />{copy.tv.full}</button>}
         </div>
       )}
