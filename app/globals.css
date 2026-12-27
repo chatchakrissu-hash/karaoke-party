@@ -241,7 +241,8 @@ button.turn { display:flex; align-items:center; justify-content:space-between; w
 .chips { display:flex; gap:8px; overflow-x:auto; padding:12px 0 6px; scrollbar-width:none; }
 .chips button { min-height:44px; padding:0 16px; border-radius:99px; border:1.5px solid var(--line); background:var(--card); white-space:nowrap; flex:none; }
 .chips button[aria-pressed=true] { background:var(--ink); color:var(--canvas); border-color:var(--ink); }
-.find { position:relative; margin-top:12px; } .find .i { position:absolute; left:14px; top:14px; color:var(--muted); } .find .in { padding-left:46px; }
+.find { position:relative; margin-top:12px; } .find .in { padding-right:62px; }
+.find button { position:absolute; right:3px; top:3px; width:52px; height:44px; display:grid; place-items:center; border-radius:11px; background:var(--brand); color:var(--on-brand); } .find button .i { width:22px; height:22px; }
 .empty { text-align:center; padding:44px 12px; color:var(--muted); }
 .empty img { height:170px; margin:0 auto 14px; }
 /* a page with nothing on it fits the screen: the picture gives way first, down to a stamp, before anything has to scroll */

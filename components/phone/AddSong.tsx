@@ -1,6 +1,6 @@
 'use client'
-import { useEffect, useState, type FormEvent } from 'react'
-import { MicVocal, Music, Search } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { LoaderCircle, MicVocal, Music, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { call, token } from '@/lib/backend'
 import { copy } from '@/lib/copy'
@@ -21,7 +21,7 @@ async function get<T>(url: string, init?: RequestInit): Promise<T> {
 export function AddSong({ room, me, searchOn }: { room: Room; me: string; searchOn: boolean }) {
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState<string>(copy.add.genres[0])
-  const [list, setList] = useState<Pick[] | null>(null)
+  const [list, setList] = useState<{ q: string; list: Pick[] } | null>(null)
   const [error, setError] = useState('')
   const [again, setAgain] = useState(0)
   const [kind, setKind] = useState<'karaoke' | 'song'>('karaoke')          // our own list has only karaoke; ordinary songs come from YouTube
@@ -29,13 +29,15 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
   const [pick, setPick] = useState<Pick | null>(null)
   const [paste, setPaste] = useState(false)
   const words = q.trim()
+  const input = useRef<HTMLInputElement>(null), ours = useRef<HTMLElement>(null), theirs = useRef<HTMLElement>(null)
+  const aim = useRef<'ours' | 'theirs' | null>(null)          // a search was pressed and its results are still on the way
 
   useEffect(() => {
     let stale = false
     const t = setTimeout(async () => {
       try {
         const got = await get<Pick[]>(`/api/songs?${new URLSearchParams({ q: words, g: genre === copy.add.genres[0] ? '' : genre })}`)
-        if (!stale) { setList(got); setError('') }
+        if (!stale) { setList({ q: words, list: got }); setError('') }
       } catch (e) { if (!stale) setError(problem(e).message) }
     }, words ? 180 : 0)
     return () => { stale = true; clearTimeout(t) }
@@ -44,11 +46,27 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
 
   const key = `${kind} ${words}`
   const youtube = async () => {
+    aim.current = 'theirs'; input.current?.blur()
     setTube({ q: key, list: null })
     try {
       const got = await get<Pick[]>('/api/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await token('phone')}` }, body: JSON.stringify({ room: room.id, q: words, kind }) })
       setTube((t) => (t?.q === key ? { q: key, list: got } : t))
     } catch (e) { setTube((t) => (t?.q === key ? null : t)); toast.error(problem(e).message) }
+  }
+
+  /** Brings the results up from under the keyboard: once when asked, and again when they arrive and the page has grown. */
+  const land = () => {
+    const at = (aim.current === 'theirs' ? theirs : ours).current, page = at?.closest('.page')
+    if (at && page) page.scrollTo({ top: page.scrollTop + at.getBoundingClientRect().top - page.getBoundingClientRect().top - 8, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })
+    if (aim.current === 'theirs' ? !tube || tube.list : list?.q === words) aim.current = null
+  }
+  useEffect(() => { if (aim.current) land() }, [list, tube]) // eslint-disable-line react-hooks/exhaustive-deps
+  const search = (e: FormEvent) => {
+    e.preventDefault()
+    if (words.length < (kind === 'song' ? 2 : 1)) return input.current?.focus()
+    if (kind === 'song' && !tube) return void youtube()
+    input.current?.blur()
+    aim.current = kind === 'song' ? 'theirs' : 'ours'; land()
   }
 
   const row = (s: Pick) => {
@@ -62,11 +80,15 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
     )
   }
 
+  const bones = <ul aria-busy="true">{[0, 1, 2, 3].map((i) => <li className="row skeleton" key={i}><span className="th" /><div className="g"><b /><span /></div></li>)}</ul>
   const link = <button className="btn alt my-2" onClick={() => setPaste(true)}>{copy.add.paste}</button>
   return (
     <div className="page">
       <h1>{copy.nav.add}</h1>
-      <div className="find"><Search className="i" aria-hidden /><input className="in" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && kind === 'song' && words.length > 1 && !tube) void youtube() }} placeholder={copy.add.find} aria-label={copy.add.findLabel} maxLength={60} /></div>
+      <form className="find" role="search" onSubmit={search}>
+        <input ref={input} className="in" type="search" enterKeyHint="search" value={q} onChange={(e) => { aim.current = null; setQ(e.target.value) }} placeholder={copy.add.find} aria-label={copy.add.findLabel} maxLength={60} />
+        <button aria-label={copy.add.go}>{tube && !tube.list ? <LoaderCircle className="i animate-spin" aria-hidden /> : <Search className="i" aria-hidden />}</button>
+      </form>
       {searchOn && (
         <div className="order" role="group" aria-label={copy.add.kind}>
           {(['karaoke', 'song'] as const).map((k) => <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{k === 'song' ? <Music aria-hidden /> : <MicVocal aria-hidden />}{copy.add.kinds[k]}</button>)}
@@ -75,14 +97,14 @@ export function AddSong({ room, me, searchOn }: { room: Room; me: string; search
       {kind === 'song' ? <p className="sub">{copy.add.songNote}</p> : <div className="chips">{copy.add.genres.map((g) => <button key={g} aria-pressed={g === genre} onClick={() => setGenre(g)}>{g}</button>)}</div>}
       {kind === 'karaoke' && link}
 
-      {kind === 'song' ? words.length < 2 && <div className="empty short"><b>{copy.add.songEmpty}</b>{copy.add.songEmptyLine}</div>
+      <section ref={ours}>{kind === 'song' ? words.length < 2 && <div className="empty short"><b>{copy.add.songEmpty}</b>{copy.add.songEmptyLine}</div>
         : error ? <div className="empty" role="status"><b>{error}</b><button className="btn" onClick={() => { setError(''); setAgain(again + 1) }}>{copy.gone.retry}</button></div>
-        : !list ? <ul aria-busy="true">{[0, 1, 2, 3].map((i) => <li className="row skeleton" key={i}><span className="th" /><div className="g"><b /><span /></div></li>)}</ul>
-        : <ul data-testid="songs">{list.map(row)}</ul>}
-      {kind === 'karaoke' && list?.length === 0 && !error && !tube && <div className="empty short"><b>{copy.add.none}</b>{copy.add.noneLine}</div>}
+        : !list ? bones
+        : <>{list.q && list.list.length > 0 && <h2 className="sub mt-3" role="status">{copy.add.fromOurs(list.q)}</h2>}<ul data-testid="songs">{list.list.map(row)}</ul></>}
+      {kind === 'karaoke' && list?.list.length === 0 && !error && !tube && <div className="empty short"><b>{copy.add.none}</b>{copy.add.noneLine}</div>}</section>
 
       {searchOn && words.length > 1 && !tube && <button className={`btn mt-4 ${kind === 'song' ? '' : 'alt'}`} onClick={youtube}>{copy.add.youtube(words)}</button>}
-      {tube && <><h2 className="sub mt-5" role="status">{tube.list ? (tube.list.length ? copy.add.fromYoutube : copy.add.youtubeNone) : copy.add.youtubeBusy}</h2><ul data-testid="youtube">{tube.list?.map(row)}</ul></>}
+      {tube && <section ref={theirs}><h2 className="sub mt-5" role="status">{tube.list ? (tube.list.length ? copy.add.fromYoutube(words) : copy.add.youtubeNone) : copy.add.youtubeBusy(words)}</h2>{tube.list ? <ul data-testid="youtube">{tube.list.map(row)}</ul> : bones}</section>}
 
       {kind === 'song' && link}
 

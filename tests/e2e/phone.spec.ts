@@ -53,6 +53,7 @@ test('P4-LYR-05 the colour runs through the line being sung, and waits while the
   expect(await words.evaluate((e) => getComputedStyle(e).backgroundClip)).toBe('text')
   await remote(owner, 'หยุด')
   await expect(fon.getByTestId('now')).toContainText('หยุดชั่วคราว')
+  await fon.waitForTimeout(300)                                                      // which line is on is looked at every 200 ms: paused right between two lines, it still has to move to the next
   const held = await part(); await fon.waitForTimeout(700)
   expect(Math.abs((await part()) - held)).toBeLessThan(0.5)
 })

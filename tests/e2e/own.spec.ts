@@ -58,6 +58,10 @@ test('P3-OWN-01 the owner\'s phone is the screen: held upright, the clip is on t
   // booking under the clip: the song goes on, and the sheet stays off the clip
   const before = (await yt(owner)).t
   await owner.getByLabel('ค้นหาเพลง').fill('ฝุ่น')
+  await owner.getByRole('button', { name: 'ค้นหา', exact: true }).click()                         // half a screen: the results still come up into it
+  await expect(owner.getByLabel('ค้นหาเพลง')).not.toBeFocused()
+  await expect(owner.getByTestId('songs').getByRole('listitem').first()).toBeInViewport({ ratio: 1 })
+  await owner.waitForTimeout(600); await shot(owner, 'own-3-found-up')
   await owner.getByRole('button', { name: 'จองเพลง ฝุ่น', exact: true }).first().click()
   await expect(owner.getByRole('dialog')).toBeVisible()
   await owner.waitForTimeout(400); await shot(owner, 'own-3-book-up')

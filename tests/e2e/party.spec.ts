@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { expect, type Browser } from '@playwright/test'
 import { book, bookLink, enter, jump, live, party, phonePage, remote, start, tab, test, tvPage, useLink, yt } from './support'
 
 test('P2-ROOM-01 02 03 05 09 create, own, join, reload', async ({ browser }) => {
@@ -330,18 +330,24 @@ test('P5-NY-01 the last ten seconds, the greeting, and back to singing', async (
   await expect.poll(async () => (await yt(tv)).s).toBe(1)
 })
 
-test('P4-SRCH-04 karaoke or ordinary songs: asked for separately, and only when the button is pressed', async ({ browser }) => {
-  const { tv, code } = await party(browser)
+/** A friend's phone as if the site had its YouTube key, with YouTube's answers made up here. */
+async function searcher(browser: Browser, code: string, many = 1, wait = 0) {
   const fon = await phonePage(browser, '/')
-  // as if the site had its YouTube key. Entering from the home page, so only the page's data is changed, not the page itself
+  // entering from the home page, so only the page's data is changed, not the page itself
   await fon.route(new RegExp(`/r/${code}`), async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replaceAll('"searchOn":false', '"searchOn":true') }) })
   const asked: { q: string; kind: string }[] = []
-  await fon.route('**/api/search', (r) => {
+  await fon.route('**/api/search', async (r) => {
     const b = r.request().postDataJSON() as { q: string; kind: string }; asked.push(b)
-    return r.fulfill({ json: [{ video: b.kind === 'song' ? 'SONGCLIP000' : 'KARACLIP000', title: b.q, artist: b.kind === 'song' ? 'วงต้นฉบับ' : 'ช่องคาราโอเกะ', lead: 0 }] })
+    if (wait) await new Promise((ok) => setTimeout(ok, wait))
+    await r.fulfill({ json: Array.from({ length: many }, (_, i) => ({ video: (b.kind === 'song' ? 'SONGCLIP' : 'KARACLIP') + String(i).padStart(3, '0'), title: b.q, artist: b.kind === 'song' ? 'วงต้นฉบับ' : 'ช่องคาราโอเกะ', lead: 0 })) })
   })
   await fon.getByRole('textbox', { name: 'รหัสห้อง' }).fill(code); await fon.getByRole('button', { name: 'เข้าร่วมห้อง' }).click()
   await enter(fon, 'ฝน', 'เข้าห้อง'); await live(fon)
+  return { fon, asked }
+}
+
+test('P4-SRCH-04 karaoke or ordinary songs: asked for separately, and only when the button is pressed', async ({ browser }) => {
+  const { tv, code } = await party(browser), { fon, asked } = await searcher(browser, code)
   const kind = (n: string) => fon.getByRole('group', { name: 'แบบของเพลง' }).getByRole('button', { name: n }), found = fon.getByTestId('youtube')
   await expect(kind('คาราโอเกะ')).toHaveAttribute('aria-pressed', 'true')                                // karaoke unless they choose otherwise
   await fon.getByLabel('ค้นหาเพลง').fill('แพ้ทาง')
@@ -367,4 +373,43 @@ test('P4-SRCH-04 karaoke or ordinary songs: asked for separately, and only when 
   await kind('คาราโอเกะ').click()
   await expect(fon.getByTestId('songs').getByRole('listitem').first()).toBeVisible()
   expect(asked.length).toBe(2)
+})
+
+test('P4-SRCH-05 the magnifier puts the keyboard away and brings the results up', async ({ browser }) => {
+  const { code } = await party(browser), { fon, asked } = await searcher(browser, code, 12, 900)
+  await fon.setViewportSize({ width: 390, height: 520 })                                                  // little room, as when the same phone is also the screen
+  const box = fon.getByLabel('ค้นหาเพลง'), go = fon.getByRole('button', { name: 'ค้นหา', exact: true })
+  /** Where a heading sits below the top of the page, once the page has stopped moving. */
+  const below = async (text: string) => {
+    const top = () => fon.getByText(text, { exact: true }).evaluate((e) => Math.round(e.getBoundingClientRect().top - e.closest('.page')!.getBoundingClientRect().top))
+    let last = NaN; await expect.poll(async () => { const now = await top(), still = now === last; last = now; return still }, { intervals: [150] }).toBe(true)
+    return last
+  }
+
+  await go.click(); await expect(box).toBeFocused()                                                       // nothing typed yet: back to typing
+  await box.fill('รัก'); await go.click()                                                                 // our own list
+  await expect(box).not.toBeFocused()
+  await expect(fon.getByText('ผลค้น "รัก" ในคลังเพลง')).toBeVisible()
+  expect(await below('ผลค้น "รัก" ในคลังเพลง')).toBeLessThan(40)
+  await expect(fon.getByTestId('songs').getByRole('listitem').first()).toBeInViewport({ ratio: 1 })
+  expect(asked.length).toBe(0)
+
+  await fon.getByRole('group', { name: 'แบบของเพลง' }).getByRole('button', { name: 'เพลงปกติ' }).click()
+  await box.click(); await go.click()
+  await expect(box).not.toBeFocused()
+  await expect(fon.getByText('กำลังค้น "รัก" ใน YouTube')).toBeInViewport()                               // says so at once, before YouTube answers
+  if (process.env.SHOTS) await fon.screenshot({ path: `${process.env.SHOTS}/find-busy.png` })
+  await expect(fon.getByText('ผลค้น "รัก" จาก YouTube')).toBeVisible()
+  expect(await below('ผลค้น "รัก" จาก YouTube')).toBeLessThan(40)
+  await expect(fon.getByTestId('youtube').getByRole('listitem').nth(1)).toBeInViewport({ ratio: 1 })
+  if (process.env.SHOTS) await fon.screenshot({ path: `${process.env.SHOTS}/find-found.png` })
+
+  await box.click(); await box.press('Enter')                                                             // the same words again: only goes back down to them
+  await expect(box).not.toBeFocused()
+  expect(await below('ผลค้น "รัก" จาก YouTube')).toBeLessThan(40)
+  expect(asked.length).toBe(1)
+  await box.click(); await box.pressSequentially('แท้')                                                    // typing again never moves the page
+  await expect(fon.getByRole('button', { name: 'ค้น "รักแท้" ใน YouTube' })).toBeVisible()
+  await expect(box).toBeInViewport(); expect(asked.length).toBe(1)
+  if (process.env.SHOTS) { await fon.setViewportSize({ width: 390, height: 780 }); await box.scrollIntoViewIfNeeded(); await fon.screenshot({ path: `${process.env.SHOTS}/find-box.png` }) }
 })
