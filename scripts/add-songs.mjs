@@ -16,18 +16,26 @@ const before = songs.size
 const add = (id, raw, channel, genre) => { if (!songs.has(id)) songs.set(id, { id, ...parseTitle(raw, channel), genre }) }
 const same = (s) => (s.title + '|' + s.artist).toLowerCase().replace(/[\s.]+/g, '')
 
+const ytKeys = (process.env.YOUTUBE_API_KEY ?? '').split(',').map((k) => k.trim()).filter(Boolean)
 async function youtube(what, params) {
-  const u = new URL('https://www.googleapis.com/youtube/v3/' + what)
-  u.search = new URLSearchParams({ ...params, key: process.env.YOUTUBE_API_KEY })
-  const r = await fetch(u, { signal: AbortSignal.timeout(20_000) }), b = await r.json()
-  if (!r.ok) { console.error('YouTube:', b.error?.errors?.[0]?.reason ?? r.status, '-', String(b.error?.message).replace(/<[^>]*>/g, '')); process.exit(1) }
-  return b
+  let lastErr = ''
+  for (const key of ytKeys) {
+    const u = new URL('https://www.googleapis.com/youtube/v3/' + what)
+    u.search = new URLSearchParams({ ...params, key })
+    const r = await fetch(u, { signal: AbortSignal.timeout(20_000) }), b = await r.json()
+    if (r.ok) return b
+    lastErr = `${b.error?.errors?.[0]?.reason ?? r.status} - ${String(b.error?.message).replace(/<[^>]*>/g, '')}`
+    if (r.status === 403 || r.status === 429) continue
+    break
+  }
+  console.error('YouTube:', lastErr)
+  process.exit(1)
 }
 const minutes = (iso) => { const m = iso.match(/^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/) ?? []; return (m[1] ?? 0) * 1440 + (m[2] ?? 0) * 60 + Number(m[3] ?? 0) + (m[4] ?? 0) / 60 }
 
 const args = process.argv.slice(2)
 if (args[0] === '--channel') {
-  if (!process.env.YOUTUBE_API_KEY) { console.error('YOUTUBE_API_KEY is empty. Run: node --env-file=.env.local scripts/add-songs.mjs --channel'); process.exit(1) }
+  if (!ytKeys.length) { console.error('YOUTUBE_API_KEY is empty. Run: node --env-file=.env.local scripts/add-songs.mjs --channel'); process.exit(1) }
   for (const s of songs.values()) if (!s.genre) songs.delete(s.id)              // clips we sorted by hand stay, the rest are read afresh
   const left = { 'another upload of the same song': 0, 'not a single karaoke song': 0, 'not allowed on other sites': 0, 'blocked in Thailand': 0, 'too short or too long': 0 }
   const checks = []
