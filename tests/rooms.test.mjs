@@ -284,11 +284,34 @@ test('votes: friends only, one each, and the average is kept', async () => {
   await fails(rpc(db, friend, 'vote', { p_song: song, p_points: 90 }), 'VOTE_CLOSED')
   await rpc(db, p.tv, 'set_scene', { p_room: p.room, p_song: song, p_scene: 'score' })
   await fails(rpc(db, singer, 'vote', { p_song: song, p_points: 100 }), 'VOTE_CLOSED')
-  await assert.rejects(rpc(db, friend, 'vote', { p_song: song, p_points: 5000 }))
-  await rpc(db, friend, 'vote', { p_song: song, p_points: 70 }); await rpc(db, friend, 'vote', { p_song: song, p_points: 90 })
+  for (const bad of [5000, 5, 110, -10]) await assert.rejects(rpc(db, friend, 'vote', { p_song: song, p_points: bad }))
+  await rpc(db, friend, 'vote', { p_song: song, p_points: 0 })
+  await rpc(db, friend, 'vote', { p_song: song, p_points: 50 })
   await rpc(db, p.owner, 'vote', { p_song: song, p_points: 100 })
   await rpc(db, p.tv, 'next_song', { p_room: p.room, p_after: song })
-  assert.equal((await sql('select score from private.songs where id = $1', [song]))[0].score, 95)
+  assert.equal((await sql('select score from private.songs where id = $1', [song]))[0].score, 75)
+})
+
+test('swap_song: owner and singer may switch video version, others cannot', async () => {
+  const p = await party()
+  const [singer, friend] = p.ids
+  await book(p.room, singer, 'เพลงเดิม')
+  await rpc(db, p.tv, 'next_song', { p_room: p.room })
+  const song = (await state(p.room, p.tv)).current.id
+  await rpc(db, p.tv, 'set_scene', { p_room: p.room, p_song: song, p_scene: 'sing' })
+  await rpc(db, p.tv, 'tick', { p_room: p.room, p_song: song, p_pos: 42, p_dur: 200 })
+  await fails(rpc(db, friend, 'swap_song', { p_room: p.room, p_song: song, p_video: 'BBBBBBBBBBB', p_title: 'คีย์หญิง' }), 'NOT_ALLOWED')
+  await rpc(db, singer, 'swap_song', { p_room: p.room, p_song: song, p_video: 'BBBBBBBBBBB', p_title: 'คีย์หญิง', p_artist: 'ศิลปิน', p_lead: 5 })
+  let st = await state(p.room, p.tv)
+  assert.equal(st.current.video, 'BBBBBBBBBBB')
+  assert.equal(st.current.title, 'คีย์หญิง')
+  assert.equal(st.current.lead, 5)
+  assert.ok(st.pos < 2)
+  await rpc(db, p.owner, 'swap_song', { p_room: p.room, p_song: song, p_video: 'CCCCCCCCCCC', p_title: 'มีเสียงร้อง' })
+  st = await state(p.room, p.tv)
+  assert.equal(st.current.video, 'CCCCCCCCCCC')
+  assert.equal(st.current.title, 'มีเสียงร้อง')
+  await fails(rpc(db, p.owner, 'swap_song', { p_room: p.room, p_song: song + 999, p_video: 'DDDDDDDDDDD', p_title: 'ไม่มี' }), 'SONG_GONE')
 })
 
 test('a cheer goes to the TV topic alone, and mashing the button is ignored', async () => {

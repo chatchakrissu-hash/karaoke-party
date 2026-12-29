@@ -7,5 +7,5 @@ export const youtubeApiKeys = () =>
     .map((k) => k.trim())
     .filter(Boolean)
 
-/** Searching YouTube needs at least one key and the secret key that stores the results. Without them the button is not shown. */
-export const searchOn = () => Boolean(youtubeApiKeys().length && process.env.SUPABASE_SECRET_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL)
+/** Searching YouTube works via Innertube without a YouTube API key; it only needs a backend address. */
+export const searchOn = () => Boolean(process.env.KARAOKE_BACKEND || process.env.NEXT_PUBLIC_SUPABASE_URL)
